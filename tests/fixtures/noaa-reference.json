@@ -1,0 +1,97 @@
+{
+  "provenance": {
+    "source": "U.S. Naval Observatory (USNO) Astronomical Applications Department keyless JSON APIs",
+    "retrievedOn": "2026-08-14",
+    "apiVersion": "4.0.1",
+    "independence": "Values fetched live from USNO APIs; NOT generated with astronomy-engine, so they are an independent oracle for R12.",
+    "queries": {
+      "sunPositions": [
+        "https://aa.usno.navy.mil/api/celnav?date=2026-03-20&time=18:00:00&coords=47.70765,-122.22206",
+        "https://aa.usno.navy.mil/api/celnav?date=2026-06-21&time=18:00:00&coords=47.70765,-122.22206",
+        "https://aa.usno.navy.mil/api/celnav?date=2026-09-23&time=18:00:00&coords=47.70765,-122.22206",
+        "https://aa.usno.navy.mil/api/celnav?date=2026-12-21&time=18:00:00&coords=47.70765,-122.22206"
+      ],
+      "flatSunrise": [
+        "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-03-20&coords=47.70765,-122.22206&tz=-8",
+        "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-06-21&coords=47.70765,-122.22206&tz=-8",
+        "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-09-23&coords=47.70765,-122.22206&tz=-8",
+        "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-12-21&coords=47.70765,-122.22206&tz=-8"
+      ]
+    },
+    "notes": [
+      "celnav 'hc' is the computed (unrefracted, geocentric) altitude of the Sun's center in degrees; 'zn' is true azimuth in degrees. The celnav API rounded the query coordinates to 47.7077,-122.2221 (~30 m from the viewpoint; sub-millidegree effect on az/alt).",
+      "celnav 'refr' is USNO's refraction correction at that altitude, recorded for context.",
+      "rstt/oneday times are local clock at a FIXED UTC-8 offset (tz=-8, isdst=false in every response), rounded to the whole minute; utc fields below add 8 hours.",
+      "rstt/oneday 'Rise' is standard sunrise: upper limb on the apparent (refracted) sea-level horizon."
+    ]
+  },
+  "viewpoint": {
+    "latitude": 47.70765,
+    "longitude": -122.22206,
+    "elevationMeters": 92
+  },
+  "sunPositions": [
+    {
+      "label": "2026 March equinox",
+      "utc": "2026-03-20T18:00:00Z",
+      "azimuthDeg": 137.543404,
+      "unrefractedAltitudeDeg": 33.927685,
+      "usnoRefractionDeg": -0.024809,
+      "usnoSemidiameterDeg": 0.267657
+    },
+    {
+      "label": "2026 June solstice",
+      "utc": "2026-06-21T18:00:00Z",
+      "azimuthDeg": 121.489524,
+      "unrefractedAltitudeDeg": 54.471151,
+      "usnoRefractionDeg": -0.011949,
+      "usnoSemidiameterDeg": 0.262323
+    },
+    {
+      "label": "2026 September equinox",
+      "utc": "2026-09-23T18:00:00Z",
+      "azimuthDeg": 141.848412,
+      "unrefractedAltitudeDeg": 35.258926,
+      "usnoRefractionDeg": -0.02361,
+      "usnoSemidiameterDeg": 0.26568
+    },
+    {
+      "label": "2026 December solstice",
+      "utc": "2026-12-21T18:00:00Z",
+      "azimuthDeg": 150.234542,
+      "unrefractedAltitudeDeg": 13.336626,
+      "usnoRefractionDeg": -0.069112,
+      "usnoSemidiameterDeg": 0.270977
+    }
+  ],
+  "flatSunrise": [
+    {
+      "label": "2026 March equinox",
+      "date": "2026-03-20",
+      "usnoLocalTime": "06:11",
+      "usnoTzOffsetHours": -8,
+      "utc": "2026-03-20T14:11:00Z"
+    },
+    {
+      "label": "2026 June solstice",
+      "date": "2026-06-21",
+      "usnoLocalTime": "04:11",
+      "usnoTzOffsetHours": -8,
+      "utc": "2026-06-21T12:11:00Z"
+    },
+    {
+      "label": "2026 September equinox",
+      "date": "2026-09-23",
+      "usnoLocalTime": "05:57",
+      "usnoTzOffsetHours": -8,
+      "utc": "2026-09-23T13:57:00Z"
+    },
+    {
+      "label": "2026 December solstice",
+      "date": "2026-12-21",
+      "usnoLocalTime": "07:55",
+      "usnoTzOffsetHours": -8,
+      "utc": "2026-12-21T15:55:00Z"
+    }
+  ]
+}
