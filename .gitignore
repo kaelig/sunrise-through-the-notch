@@ -35,3 +35,6 @@ data/almanac.json
 # Playwright
 test-results
 playwright-report
+
+# Claude agent worktrees
+.claude/worktrees
