@@ -1,0 +1,4 @@
+{
+  "_note": "Canonical site host for calendar UIDs and advertised URLs — a build-time constant, never read from request headers (KTD10). Owner: set the real production host here before launch.",
+  "host": "sunrise-through-the-notch.netlify.app"
+}
