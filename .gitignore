@@ -44,3 +44,6 @@ playwright-report
 
 # Browser automation artifacts
 .playwright-mcp
+
+# Netlify CLI edge-runtime artifact
+deno.lock

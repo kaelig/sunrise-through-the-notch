@@ -287,12 +287,6 @@ header p {
   margin-block-start: var(--space-6);
 }
 
-.scrub-date {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-xl);
-  font-weight: 600;
-}
-
 .scrub-label {
   display: block;
   margin-block-end: var(--space-1);

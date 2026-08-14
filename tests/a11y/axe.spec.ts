@@ -201,17 +201,15 @@ test("scrubber is keyboard-only operable in focus order at 360px", async ({
     expect(box!.width, `${selector} width`).toBeGreaterThanOrEqual(44);
   }
 
-  // ArrowRight on the slider advances the date label by one day.
-  const dateLabel = page.locator(".scrub-date");
-  const before = await dateLabel.textContent();
+  // ArrowRight on the slider advances the announced date by one day.
+  const slider = page.locator(".scrub-slider");
+  const before = await slider.getAttribute("aria-valuetext");
   await page.focus(".scrub-slider");
   await page.keyboard.press("ArrowRight");
-  await expect(dateLabel).not.toHaveText(before ?? "");
+  await expect(slider).not.toHaveAttribute("aria-valuetext", before ?? "");
 
   // The slider announces the date, not a bare index (aria-valuetext).
-  const valuetext = await page
-    .locator(".scrub-slider")
-    .getAttribute("aria-valuetext");
+  const valuetext = await slider.getAttribute("aria-valuetext");
   expect(valuetext).toMatch(/\w+ \d{1,2}, \d{4}/);
 
   // Mobile-first: no horizontal overflow at 360px.

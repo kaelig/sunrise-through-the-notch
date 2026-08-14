@@ -75,9 +75,6 @@ export function createScrubber(options: ScrubberOptions): Scrubber {
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
 
-  const currentDate = document.createElement("p");
-  currentDate.className = "scrub-date";
-
   const sliderLabel = document.createElement("label");
   sliderLabel.htmlFor = sliderId;
   sliderLabel.className = "scrub-label";
@@ -128,7 +125,6 @@ export function createScrubber(options: ScrubberOptions): Scrubber {
     slider.value = String(index);
     slider.setAttribute("aria-valuetext", human);
     picker.value = date;
-    currentDate.textContent = human;
   };
 
   const clampIndex = (candidate: number): number =>
@@ -216,7 +212,7 @@ export function createScrubber(options: ScrubberOptions): Scrubber {
   jump.className = "scrub-jump";
   jump.append(pickerLabel, picker);
 
-  element.append(currentDate, sliderLabel, controls, jump, status);
+  element.append(sliderLabel, controls, jump, status);
 
   index = clampIndex(indexOfDate(startDate, initialDate));
   render();
