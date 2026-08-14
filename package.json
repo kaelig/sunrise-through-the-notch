@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "build": "npm run typecheck && vp build",
+    "build": "npm run typecheck && node scripts/build-almanac.ts && vp build",
     "preview": "vp preview",
     "test": "vp test run",
     "typecheck": "tsc --noEmit",
