@@ -167,14 +167,20 @@ test("scrubber is keyboard-only operable in focus order at 360px", async ({
   await page.setViewportSize({ width: 360, height: 740 });
   await openInWindow(page);
 
-  // Tab traversal: prev button -> slider -> next button -> date picker.
-  const expectedOrder = [
-    "scrub-prev",
-    "scrub-slider",
-    "scrub-next",
-    "scrub-picker",
-  ];
-  for (const className of expectedOrder) {
+  // Tab traversal: earlier focusable content (the KTD13 validation banner's
+  // link, while geometry is unvalidated) may precede the scrubber; tab until
+  // its first control, then assert the internal order.
+  let reachedScrubber = false;
+  for (let i = 0; i < 10 && !reachedScrubber; i += 1) {
+    await page.keyboard.press("Tab");
+    reachedScrubber =
+      (await page.evaluate(() => document.activeElement?.className ?? "")) ===
+      "scrub-prev";
+  }
+  expect(reachedScrubber, "Tab reaches the scrubber prev button").toBe(true);
+
+  // prev button -> slider -> next button -> date picker.
+  for (const className of ["scrub-slider", "scrub-next", "scrub-picker"]) {
     await page.keyboard.press("Tab");
     const focused = await page.evaluate(
       () => document.activeElement?.className ?? "",
