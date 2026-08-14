@@ -21,6 +21,7 @@ import horizonJson from "../data/horizon.json";
 import { zonedDateString, type Almanac } from "./lib/almanac.ts";
 import type { ObserverLocation } from "./lib/astronomy.ts";
 import type { HorizonProfile, NotchCandidate } from "./lib/horizon.ts";
+import { createValidationBanner } from "./banner.ts";
 import { parseNotchConfig, resolveNotch } from "./lib/notch-config.ts";
 import { createScrubber } from "./scrubber.ts";
 import { createSilhouette } from "./silhouette.ts";
@@ -88,7 +89,15 @@ export function mountApp(root: HTMLElement): void {
     }).element,
   );
 
-  root.replaceChildren(header, scene, verdictSlot);
+  // U11 (KTD13): while validated is false, an unvalidated-geometry banner
+  // leads the page; createValidationBanner returns null once validated.
+  const banner = createValidationBanner(notch);
+  root.replaceChildren(
+    ...(banner ? [banner] : []),
+    header,
+    scene,
+    verdictSlot,
+  );
 }
 
 const app = document.querySelector<HTMLElement>("#app");

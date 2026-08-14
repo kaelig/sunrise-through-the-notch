@@ -15,6 +15,116 @@ main {
 }
 
 /* ------------------------------------------------------------------ */
+/* U11: unvalidated-geometry banner (KTD13) — clearly visible until    */
+/* the owner flips config/notch.json validated to true.                */
+/* ------------------------------------------------------------------ */
+
+.validation-banner {
+  margin-block-end: 1rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid light-dark(#a35b00, #ffc400);
+  border-radius: 0.5rem;
+  background: light-dark(#fff3d6, #4a3800);
+}
+
+.validation-banner-copy {
+  margin: 0;
+  font-weight: 600;
+}
+
+.validation-banner a {
+  color: inherit;
+}
+
+/* ------------------------------------------------------------------ */
+/* U11: candidates page (F3 owner validation).                         */
+/* ------------------------------------------------------------------ */
+
+.candidate-list {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 1rem;
+}
+
+.candidate {
+  padding: 0.75rem 1rem;
+  border: 1px solid light-dark(#8a8073, #55606b);
+  border-radius: 0.5rem;
+}
+
+.candidate--selected {
+  border: 2px solid light-dark(#a35b00, #ffc400);
+  background: light-dark(#fff8e8, #22303c);
+}
+
+.candidate-heading {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.candidate-selected-badge {
+  display: inline-block;
+  margin-inline-start: 0.4rem;
+  padding-inline: 0.5rem;
+  border-radius: 0.5rem;
+  background: light-dark(#a35b00, #ffc400);
+  color: light-dark(#fff, #1a1200);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.candidate-mini {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 24rem;
+  block-size: auto;
+  background: light-dark(#eaf2f8, #101b26);
+  border-radius: 0.5rem;
+}
+
+.candidate-mini .terrain {
+  fill: light-dark(#3c5a4a, #1f2f28);
+}
+
+.candidate-mini .notch-highlight {
+  fill: none;
+  stroke: light-dark(#c77d00, #ffc400);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.candidate-meta {
+  margin: 0.75rem 0 0;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  font-size: 0.95rem;
+}
+
+.candidate-meta dt {
+  font-weight: 600;
+}
+
+.candidate-meta dd {
+  margin: 0;
+}
+
+.candidate-config-hint {
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.seed-note {
+  margin-block: 1rem 0;
+  font-size: 0.95rem;
+}
+
+/* ------------------------------------------------------------------ */
 /* U5: silhouette scene. Functional styling only — the PNW design pass */
 /* (U10) replaces these colors with the token palette.                 */
 /* ------------------------------------------------------------------ */
