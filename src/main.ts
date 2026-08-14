@@ -11,7 +11,9 @@
 
 import "./styles.css";
 
+import climatologyJson from "../config/climatology.json";
 import notchConfigJson from "../config/notch.json";
+import siteJson from "../config/site.json";
 import viewpointJson from "../config/viewpoint.json";
 import almanacJson from "../data/almanac.json";
 import candidatesJson from "../data/candidates.json";
@@ -22,6 +24,7 @@ import type { HorizonProfile, NotchCandidate } from "./lib/horizon.ts";
 import { parseNotchConfig, resolveNotch } from "./lib/notch-config.ts";
 import { createScrubber } from "./scrubber.ts";
 import { createSilhouette } from "./silhouette.ts";
+import { createVerdictPanel } from "./verdict-panel.ts";
 
 const profile = horizonJson as HorizonProfile;
 const almanac = almanacJson as unknown as Almanac;
@@ -74,9 +77,16 @@ export function mountApp(root: HTMLElement): void {
   scene.dataset["slot"] = "silhouette";
   scene.append(silhouette.element, scrubber.element);
 
-  // Reserved for the U7 verdict panel (R6: first copy adjacent to the scene).
+  // The U7 verdict panel (R6: first copy adjacent to the scene).
   const verdictSlot = document.createElement("section");
   verdictSlot.dataset["slot"] = "verdict";
+  verdictSlot.append(
+    createVerdictPanel({
+      almanac,
+      siteHost: siteJson.host,
+      climatology: climatologyJson,
+    }).element,
+  );
 
   root.replaceChildren(header, scene, verdictSlot);
 }

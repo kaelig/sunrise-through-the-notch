@@ -1,0 +1,9 @@
+{
+  "_note": "Per-season climatology copy (R5, KTD13), one entry per alignment-window kind: 'spring' covers the March window mornings, 'fall' the September ones. The homepage renders the matching entry for window mornings beyond the 10-day forecast horizon, always labeled climatology. Any copy string starting with 'PLACEHOLDER' makes the UI show a visible placeholder marker instead of the string — never a fabricated figure. Owner: replace each copy with the real clear-morning share computed offline, e.g. \"Late-March mornings here are clear about one in four.\"",
+  "spring": {
+    "copy": "PLACEHOLDER — owner: compute the real clear-morning share for the late-March window mornings and replace this string."
+  },
+  "fall": {
+    "copy": "PLACEHOLDER — owner: compute the real clear-morning share for the mid-September window mornings and replace this string."
+  }
+}
