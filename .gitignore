@@ -29,6 +29,9 @@ dist-ssr
 # Build-generated data (regenerated every deploy, KTD4)
 data/almanac.json
 
+# Build-generated social card (regenerated every deploy, KTD11)
+public/social-card.png
+
 # Terrain tile scratch cache (U2)
 .tiles-cache
 
