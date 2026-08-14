@@ -138,7 +138,7 @@ export function createSilhouette(options: SilhouetteOptions): SilhouetteView {
       marker.removeAttribute("hidden");
       caption.textContent =
         `${formatCalendarDate(date)} — sun clears the ridge at ` +
-        `${formatCrossingTime(day.crossingUtc)}, alignment score ${day.score}.`;
+        `${formatCrossingTime(day.crossingUtc, almanac.timeZone)}, alignment score ${day.score}.`;
     } else {
       marker.setAttribute("hidden", "hidden");
       caption.textContent = `${formatCalendarDate(date)} — no ridge crossing computed for this morning.`;

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "build": "npm run typecheck && node scripts/build-almanac.ts && node scripts/build-og.ts && vp build",
+    "build": "node scripts/build-almanac.ts && node scripts/build-og.ts && npm run typecheck && vp build",
+    "pretest": "node scripts/build-almanac.ts",
     "preview": "vp preview",
     "test": "vp test run",
     "typecheck": "tsc --noEmit",

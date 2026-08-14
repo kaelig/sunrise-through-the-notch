@@ -406,16 +406,29 @@ describe("verdict function shell", () => {
     }
   });
 
-  it("R15: a valid in-range date passes through to the upstream", async () => {
+  it("R15: a valid non-today date is accepted but served astronomy-only (no upstream call)", async () => {
     const fetchImpl = okUpstream();
     const handler = handlerWith(fetchImpl);
     const response = await handler(
       new Request("https://example.test/api/verdict?date=2026-03-20"),
     );
     expect(response.status).toBe(200);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    // The forecast series only covers the real clock's next days; a scrubbed
+    // or deep-linked date can never use it, so the upstream is skipped.
+    expect(fetchImpl).not.toHaveBeenCalled();
     const payload = (await response.json()) as { today: string };
     expect(payload.today).toBe("2026-03-20");
+  });
+
+  it("an explicit ?date= equal to the real today still fetches upstream", async () => {
+    const fetchImpl = okUpstream();
+    const handler = handlerWith(fetchImpl);
+    // EVENING_BEFORE is 2026-03-18T03:00Z, i.e. 2026-03-17 on the LA calendar.
+    const response = await handler(
+      new Request("https://example.test/api/verdict?date=2026-03-17"),
+    );
+    expect(response.status).toBe(200);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it("AE4: provider unreachable still returns HTTP 200 with astronomy intact", async () => {

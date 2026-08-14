@@ -1,0 +1,6 @@
+{
+  "files": ["index.html", "candidates.html"],
+  "insertBefore": "</body>",
+  "commentSyntax": "html",
+  "cspChecked": true
+}

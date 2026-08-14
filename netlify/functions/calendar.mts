@@ -16,14 +16,31 @@ import type { Almanac } from "../../src/lib/almanac.ts";
 const almanac = almanacJson as Almanac;
 
 export default async (_req: Request): Promise<Response> => {
-  const body = buildCalendarFeed({ almanac, now: new Date(), host: site.host });
-  return new Response(body, {
-    headers: {
-      "Content-Type": "text/calendar; charset=utf-8",
-      "Netlify-CDN-Cache-Control": "public, durable, s-maxage=86400",
-      "Netlify-Vary": "query=",
-    },
-  });
+  try {
+    const body = buildCalendarFeed({
+      almanac,
+      now: new Date(),
+      host: site.host,
+    });
+    return new Response(body, {
+      headers: {
+        "Content-Type": "text/calendar; charset=utf-8",
+        "Netlify-CDN-Cache-Control": "public, durable, s-maxage=86400",
+        "Netlify-Vary": "query=",
+      },
+    });
+  } catch {
+    // Own the error shape: generic body, nothing echoed, briefly cacheable so
+    // a persistent failure never becomes an invocation storm (KTD8 posture).
+    return new Response(JSON.stringify({ error: "Calendar feed unavailable." }), {
+      status: 500,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Netlify-CDN-Cache-Control": "public, durable, s-maxage=300",
+        "Netlify-Vary": "query=",
+      },
+    });
+  }
 };
 
 export const config = { path: "/calendar.ics" };

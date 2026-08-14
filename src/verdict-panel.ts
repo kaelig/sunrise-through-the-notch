@@ -202,6 +202,16 @@ function morningItem(
     );
   } else if (morning.beyondForecast) {
     item.append(climatologyElement(morning.date, climatology));
+  } else {
+    // Seam morning inside the horizon but past the provider's series end, or
+    // a degraded fetch: never leave a listed morning with no visibility copy.
+    item.append(
+      el(
+        "span",
+        "verdict-outlook",
+        "Visibility outlook not available for this morning yet.",
+      ),
+    );
   }
   return item;
 }

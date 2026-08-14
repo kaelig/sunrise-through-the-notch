@@ -251,6 +251,20 @@ describe("in-window verdict", () => {
     );
   });
 
+  it("renders a fallback line for a morning with no outlook that is not beyond-forecast", async () => {
+    // The seam case: crossing inside the 10-day horizon but past the end of
+    // the provider's series — outlook null, beyondForecast false. A listed
+    // morning must never be silent about visibility.
+    const seam = morning("2026-03-19", 74, { outlook: null, beyondForecast: false });
+    const panel = await mountPanel(
+      okFetch(payload({ mornings: [morning("2026-03-16", 96), seam] })),
+    );
+    const items = panel.element.querySelectorAll(".verdict-morning");
+    const outlookLine = items[1]!.querySelector(".verdict-outlook");
+    expect(outlookLine?.textContent).toContain("not available");
+    expect(items[1]!.textContent).not.toContain("climatology");
+  });
+
   it("labels a degraded weather status", async () => {
     const panel = await mountPanel(okFetch(payload({ weatherStatus: "partial" })));
     expect(panel.element.querySelector(".verdict-visibility")?.textContent).toContain("part");

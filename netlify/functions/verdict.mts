@@ -102,9 +102,14 @@ export function createVerdictHandler(
       // once and hand the same selection to both.
       const selection = selectMornings(almanac, anchor);
 
-      const forecast = needsForecast(almanac, anchor, selection)
-        ? await fetchSightlineForecast(fetchImpl, timeoutMs === undefined ? {} : { timeoutMs })
-        : UNUSED_FORECAST;
+      // Upstream only serves the real clock's next 10 days: a non-today date
+      // (past or deep-linked future) can never get covered instants, so it is
+      // served astronomy-only. This also stops ~300 distinct ?date= cache
+      // keys from each burning an Open-Meteo call on miss.
+      const forecast =
+        date === today && needsForecast(almanac, anchor, selection)
+          ? await fetchSightlineForecast(fetchImpl, timeoutMs === undefined ? {} : { timeoutMs })
+          : UNUSED_FORECAST;
 
       const payload = buildVerdict({ now: anchor, almanac, forecast, selection });
 

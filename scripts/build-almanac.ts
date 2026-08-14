@@ -22,8 +22,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
+  LOS_ANGELES_TIME_ZONE,
   buildAlmanac,
   maxDailyDriftNearWindows,
+  zonedDateString,
   type Almanac,
   type AlmanacNotch,
   type CrossingSupplier,
@@ -139,9 +141,13 @@ async function main(): Promise<void> {
   const profile = readHorizonProfile(join(root, "data", "horizon.json"));
   const observer = readViewpoint(join(root, "config", "viewpoint.json"));
 
-  // Build-time clock: the span rolls forward with every deploy (KTD4).
+  // Build-time clock: the span rolls forward with every deploy (KTD4). The
+  // year comes from the LA calendar, not the build machine's (UTC on Netlify)
+  // — a Dec 31 evening PT deploy must not skip ahead to next year's span.
   const generatedAt = new Date();
-  const startYear = generatedAt.getFullYear();
+  const startYear = Number(
+    zonedDateString(generatedAt, LOS_ANGELES_TIME_ZONE).slice(0, 4),
+  );
   const endYear = startYear + ALMANAC_SPAN_YEARS - 1;
 
   console.log(
