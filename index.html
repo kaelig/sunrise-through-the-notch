@@ -9,12 +9,41 @@
       name="description"
       content="Which mornings the sun rises inside the notch east of Goat Hill, and whether the weather will let you see it."
     />
+    <!--
+      Social-card meta (R16). og:image must be an absolute URL for crawlers;
+      the host mirrors config/site.json (KTD10). The 1200x630 card is
+      generated at build time by scripts/build-og.ts (KTD11).
+    -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://sunrise-through-the-notch.netlify.app/" />
+    <meta property="og:title" content="Sunrise Through the Notch" />
+    <meta
+      property="og:description"
+      content="Which mornings the sun rises inside the notch east of Goat Hill, Kirkland — and whether the weather will let you see it."
+    />
+    <meta
+      property="og:image"
+      content="https://sunrise-through-the-notch.netlify.app/social-card.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Silhouette of the Cascade ridge with the notch highlighted and the next alignment window's dates."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>Sunrise Through the Notch</title>
   </head>
   <body>
     <main id="app">
       <h1>Sunrise Through the Notch</h1>
       <p>Goat Hill, Kirkland — watching the V in the Cascades due east.</p>
+      <noscript>
+        <p>
+          This page needs JavaScript to draw the ridge silhouette and the
+          sunrise verdict; without it, nothing below renders.
+        </p>
+      </noscript>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

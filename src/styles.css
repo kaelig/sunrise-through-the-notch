@@ -156,3 +156,78 @@ main {
   font-size: 0.9rem;
   color: light-dark(#8a3b00, #ffb347);
 }
+
+/* ------------------------------------------------------------------ */
+/* U7 verdict panel (functional styles only; design pass comes later)  */
+/* ------------------------------------------------------------------ */
+
+.verdict-panel {
+  margin-block-start: 1rem;
+  max-inline-size: 60ch;
+}
+
+.verdict-headline {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.verdict-visibility {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  color: light-dark(#8a3b00, #ffb347);
+}
+
+.verdict-window {
+  margin: 0 0 0.5rem;
+}
+
+.verdict-mornings {
+  margin: 0 0 0.75rem;
+  padding-inline-start: 1.25rem;
+}
+
+.verdict-morning {
+  margin-block-end: 0.5rem;
+}
+
+.verdict-morning-flag {
+  display: inline-block;
+  margin-inline-end: 0.4rem;
+  padding-inline: 0.4rem;
+  border: 1px solid light-dark(#8a8073, #55606b);
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.verdict-outlook,
+.verdict-climatology {
+  display: block;
+  margin: 0.15rem 0 0;
+  font-size: 0.95rem;
+}
+
+.verdict-climatology-label {
+  font-weight: 600;
+}
+
+.verdict-placeholder {
+  padding-inline: 0.25rem;
+  background: light-dark(#ffe08a, #6b5200);
+  color: inherit;
+  font-weight: 600;
+}
+
+.verdict-feed {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.verdict-caveat {
+  margin: 0;
+  font-size: 0.9rem;
+  color: light-dark(#5a5346, #a8b2bc);
+}
