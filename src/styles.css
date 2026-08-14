@@ -13,3 +13,146 @@ main {
   margin-inline: auto;
   padding: 1rem;
 }
+
+/* ------------------------------------------------------------------ */
+/* U5: silhouette scene. Functional styling only — the PNW design pass */
+/* (U10) replaces these colors with the token palette.                 */
+/* ------------------------------------------------------------------ */
+
+.silhouette {
+  margin: 0;
+}
+
+.silhouette svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  background: light-dark(#eaf2f8, #101b26);
+  border-radius: 0.5rem;
+}
+
+.silhouette .terrain {
+  fill: light-dark(#3c5a4a, #1f2f28);
+}
+
+.silhouette .notch-band {
+  fill: light-dark(rgb(255 196 0 / 12%), rgb(255 196 0 / 10%));
+}
+
+.silhouette .notch-highlight {
+  fill: none;
+  stroke: light-dark(#c77d00, #ffc400);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.silhouette .sun-track {
+  fill: none;
+  stroke: light-dark(#d95d00, #ffb347);
+  stroke-width: 2.5;
+}
+
+.silhouette .sun-track--below-ridge {
+  fill: none;
+  stroke: light-dark(#8a8073, #6b675e);
+  stroke-width: 2;
+  stroke-dasharray: 4 5;
+}
+
+.silhouette .crossing-marker {
+  transition: transform 300ms ease;
+}
+
+.silhouette .crossing-marker-dot {
+  fill: light-dark(#ffb300, #ffd54f);
+  stroke: light-dark(#7a5200, #fff3d6);
+  stroke-width: 1.5;
+}
+
+.silhouette .crossing-marker-halo {
+  fill: light-dark(rgb(255 179 0 / 25%), rgb(255 213 79 / 20%));
+}
+
+/* Scenario 6: both the media query (live) and the JS-set class (tested). */
+@media (prefers-reduced-motion: reduce) {
+  .silhouette .crossing-marker {
+    transition: none;
+  }
+}
+
+.silhouette--reduced-motion .crossing-marker {
+  transition: none;
+}
+
+.silhouette-caption {
+  margin-block: 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* U5: date scrubber. Mobile-first; every control >= 44px tall.        */
+/* ------------------------------------------------------------------ */
+
+.scrubber {
+  margin-block-start: 1rem;
+}
+
+.scrub-date {
+  margin: 0 0 0.25rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.scrub-label {
+  display: block;
+  margin-block-end: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.scrub-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scrub-controls button {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding-inline: 0.75rem;
+  font-size: 1rem;
+  border: 1px solid light-dark(#8a8073, #55606b);
+  border-radius: 0.5rem;
+  background: light-dark(#f5f1ea, #202a34);
+  color: inherit;
+  cursor: pointer;
+}
+
+.scrub-slider {
+  flex: 1;
+  min-block-size: 44px;
+  accent-color: light-dark(#d95d00, #ffb347);
+}
+
+.scrub-jump {
+  margin-block-start: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scrub-picker {
+  min-block-size: 44px;
+  padding-inline: 0.5rem;
+  font-size: 1rem;
+  border: 1px solid light-dark(#8a8073, #55606b);
+  border-radius: 0.5rem;
+  background: light-dark(#fff, #141c24);
+  color: inherit;
+}
+
+.scrub-status {
+  margin-block: 0.5rem 0;
+  min-block-size: 1.25rem;
+  font-size: 0.9rem;
+  color: light-dark(#8a3b00, #ffb347);
+}
