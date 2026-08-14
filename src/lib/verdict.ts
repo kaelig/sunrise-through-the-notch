@@ -52,7 +52,7 @@ export const MAX_VERDICT_MORNINGS = 5;
 export const NEUTRAL_CLEARNESS_PERCENT = 50;
 
 /** Where the subscribable feed lives (R7 pointer). */
-export const CALENDAR_FEED_PATH = "/api/calendar";
+export const CALENDAR_FEED_PATH = "/calendar.ics";
 
 /** R6: predictions cover the shared distant horizon, not each viewer's block. */
 export const UNOBSTRUCTED_VIEW_CAVEAT =
