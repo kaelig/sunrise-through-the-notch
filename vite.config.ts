@@ -3,7 +3,14 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   test: {
     // Agent worktrees live under .claude/ inside the repo; never collect them.
-    exclude: ["**/node_modules/**", "**/.git/**", "**/.claude/**", "**/dist/**"],
+    // tests/a11y is the Playwright suite (npm run test:a11y), not Vitest's.
+    exclude: [
+      "**/node_modules/**",
+      "**/.git/**",
+      "**/.claude/**",
+      "**/dist/**",
+      "**/tests/a11y/**",
+    ],
   },
   fmt: {},
   lint: {
