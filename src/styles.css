@@ -1,17 +1,97 @@
+/* ------------------------------------------------------------------ */
+/* U10 design tokens — Pacific Northwest palette (R12).                */
+/*                                                                     */
+/* Every color is a `light-dark(#hex, #hex)` custom property; the      */
+/* contrast unit test (tests/contrast-tokens.test.ts) parses these     */
+/* declarations and asserts WCAG 1.4.3 / 1.4.11 ratios for both        */
+/* schemes, because axe cannot judge the SVG scene (axe-core #1819).   */
+/*                                                                     */
+/* Palette direction: deep forest greens, slate blue-grays, misty fog  */
+/* neutrals, and a warm sunrise amber accent. Quiet, utilitarian; the  */
+/* silhouette is the hero.                                             */
+/* ------------------------------------------------------------------ */
+
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
+
+  /* Fog neutrals and forest ink */
+  --color-bg: light-dark(#f3f5f2, #121a1f);
+  --color-surface: light-dark(#e6ebe4, #1e2a31);
+  --color-field: light-dark(#fbfcfa, #17222a);
+  --color-ink: light-dark(#1e2a26, #e4ebe7);
+  --color-ink-muted: light-dark(#4c5a54, #9fb0a8);
+  --color-border: light-dark(#75827c, #66787f);
+
+  /* Warm sunrise amber, dark enough for text in each scheme */
+  --color-accent-ink: light-dark(#8f4400, #ffb45e);
+  --color-mark-bg: light-dark(#ffdf8f, #6b5200);
+
+  /* The silhouette scene: misty sky, forest ridge, amber sun */
+  --color-sky: light-dark(#e3edf2, #0c1620);
+  --color-terrain: light-dark(#2f4d3d, #4a7357);
+  --color-sun: light-dark(#c9530a, #ffb347);
+  --color-notch: light-dark(#a36400, #ffc400);
+  --color-track-below: light-dark(#77716a, #8a948f);
+  --color-marker-dot: light-dark(#b56a00, #ffd54f);
+  --color-marker-ring: light-dark(#5c3700, #fff3d6);
+  --color-notch-band: light-dark(rgb(201 83 10 / 10%), rgb(255 196 0 / 10%));
+  --color-marker-halo: light-dark(rgb(181 106 0 / 25%), rgb(255 213 79 / 20%));
+
+  /* Type scale — modest; this is a neighborhood utility */
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-display: clamp(1.5rem, 1.2rem + 1.5vw, 1.9rem);
+
+  /* Spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --radius: 0.5rem;
+  --radius-l: 0.75rem;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-size: var(--text-base);
+  line-height: 1.55;
 }
 
 main {
   max-width: 60rem;
   margin-inline: auto;
-  padding: 1rem;
+  padding: clamp(var(--space-4), 4vw, var(--space-8));
+}
+
+header {
+  margin-block-end: var(--space-6);
+}
+
+h1 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-display);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+header p {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent-ink);
+  outline-offset: 2px;
 }
 
 /* ------------------------------------------------------------------ */
@@ -20,11 +100,11 @@ main {
 /* ------------------------------------------------------------------ */
 
 .validation-banner {
-  margin-block-end: 1rem;
-  padding: 0.75rem 1rem;
-  border: 2px solid light-dark(#a35b00, #ffc400);
-  border-radius: 0.5rem;
-  background: light-dark(#fff3d6, #4a3800);
+  margin-block-end: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--color-notch);
+  border-radius: var(--radius);
+  background: var(--color-mark-bg);
 }
 
 .validation-banner-copy {
@@ -41,37 +121,37 @@ main {
 /* ------------------------------------------------------------------ */
 
 .candidate-list {
-  margin: 1rem 0 0;
+  margin: var(--space-4) 0 0;
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
 .candidate {
-  padding: 0.75rem 1rem;
-  border: 1px solid light-dark(#8a8073, #55606b);
-  border-radius: 0.5rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
 }
 
 .candidate--selected {
-  border: 2px solid light-dark(#a35b00, #ffc400);
-  background: light-dark(#fff8e8, #22303c);
+  border: 2px solid var(--color-notch);
+  background: var(--color-surface);
 }
 
 .candidate-heading {
-  margin: 0 0 0.5rem;
-  font-size: 1.1rem;
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
 }
 
 .candidate-selected-badge {
   display: inline-block;
   margin-inline-start: 0.4rem;
-  padding-inline: 0.5rem;
-  border-radius: 0.5rem;
-  background: light-dark(#a35b00, #ffc400);
-  color: light-dark(#fff, #1a1200);
-  font-size: 0.8rem;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--color-accent-ink);
+  color: var(--color-bg);
+  font-size: var(--text-sm);
   font-weight: 600;
   text-transform: uppercase;
   vertical-align: middle;
@@ -82,26 +162,26 @@ main {
   inline-size: 100%;
   max-inline-size: 24rem;
   block-size: auto;
-  background: light-dark(#eaf2f8, #101b26);
-  border-radius: 0.5rem;
+  background: var(--color-sky);
+  border-radius: var(--radius);
 }
 
 .candidate-mini .terrain {
-  fill: light-dark(#3c5a4a, #1f2f28);
+  fill: var(--color-terrain);
 }
 
 .candidate-mini .notch-highlight {
   fill: none;
-  stroke: light-dark(#c77d00, #ffc400);
+  stroke: var(--color-notch);
   stroke-width: 2;
   stroke-linecap: round;
 }
 
 .candidate-meta {
-  margin: 0.75rem 0 0;
+  margin: var(--space-3) 0 0;
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.25rem 1rem;
+  gap: var(--space-1) var(--space-4);
   font-size: 0.95rem;
 }
 
@@ -114,19 +194,18 @@ main {
 }
 
 .candidate-config-hint {
-  margin: 0.75rem 0 0;
-  font-size: 0.9rem;
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 
 .seed-note {
-  margin-block: 1rem 0;
+  margin-block: var(--space-4) 0;
   font-size: 0.95rem;
 }
 
 /* ------------------------------------------------------------------ */
-/* U5: silhouette scene. Functional styling only — the PNW design pass */
-/* (U10) replaces these colors with the token palette.                 */
+/* U5: silhouette scene — the hero.                                    */
 /* ------------------------------------------------------------------ */
 
 .silhouette {
@@ -137,34 +216,34 @@ main {
   display: block;
   inline-size: 100%;
   block-size: auto;
-  background: light-dark(#eaf2f8, #101b26);
-  border-radius: 0.5rem;
+  background: var(--color-sky);
+  border-radius: var(--radius-l);
 }
 
 .silhouette .terrain {
-  fill: light-dark(#3c5a4a, #1f2f28);
+  fill: var(--color-terrain);
 }
 
 .silhouette .notch-band {
-  fill: light-dark(rgb(255 196 0 / 12%), rgb(255 196 0 / 10%));
+  fill: var(--color-notch-band);
 }
 
 .silhouette .notch-highlight {
   fill: none;
-  stroke: light-dark(#c77d00, #ffc400);
+  stroke: var(--color-notch);
   stroke-width: 2;
   stroke-linecap: round;
 }
 
 .silhouette .sun-track {
   fill: none;
-  stroke: light-dark(#d95d00, #ffb347);
+  stroke: var(--color-sun);
   stroke-width: 2.5;
 }
 
 .silhouette .sun-track--below-ridge {
   fill: none;
-  stroke: light-dark(#8a8073, #6b675e);
+  stroke: var(--color-track-below);
   stroke-width: 2;
   stroke-dasharray: 4 5;
 }
@@ -174,13 +253,13 @@ main {
 }
 
 .silhouette .crossing-marker-dot {
-  fill: light-dark(#ffb300, #ffd54f);
-  stroke: light-dark(#7a5200, #fff3d6);
+  fill: var(--color-marker-dot);
+  stroke: var(--color-marker-ring);
   stroke-width: 1.5;
 }
 
 .silhouette .crossing-marker-halo {
-  fill: light-dark(rgb(255 179 0 / 25%), rgb(255 213 79 / 20%));
+  fill: var(--color-marker-halo);
 }
 
 /* Scenario 6: both the media query (live) and the JS-set class (tested). */
@@ -195,8 +274,9 @@ main {
 }
 
 .silhouette-caption {
-  margin-block: 0.5rem 0;
-  font-size: 0.9rem;
+  margin-block: var(--space-2) 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 
 /* ------------------------------------------------------------------ */
@@ -204,119 +284,136 @@ main {
 /* ------------------------------------------------------------------ */
 
 .scrubber {
-  margin-block-start: 1rem;
+  margin-block-start: var(--space-6);
 }
 
 .scrub-date {
-  margin: 0 0 0.25rem;
-  font-size: 1.25rem;
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xl);
   font-weight: 600;
 }
 
 .scrub-label {
   display: block;
-  margin-block-end: 0.25rem;
-  font-size: 0.9rem;
+  margin-block-end: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 
 .scrub-controls {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .scrub-controls button {
   min-inline-size: 44px;
   min-block-size: 44px;
-  padding-inline: 0.75rem;
-  font-size: 1rem;
-  border: 1px solid light-dark(#8a8073, #55606b);
-  border-radius: 0.5rem;
-  background: light-dark(#f5f1ea, #202a34);
+  padding-inline: var(--space-3);
+  font-size: var(--text-base);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
   color: inherit;
   cursor: pointer;
 }
 
+.scrub-controls button:hover {
+  background: color-mix(in oklab, var(--color-surface), var(--color-ink) 8%);
+}
+
 .scrub-slider {
   flex: 1;
+  min-inline-size: 44px;
   min-block-size: 44px;
-  accent-color: light-dark(#d95d00, #ffb347);
+  accent-color: var(--color-sun);
 }
 
 .scrub-jump {
-  margin-block-start: 0.5rem;
+  margin-block-start: var(--space-2);
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.scrub-pick-label {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 
 .scrub-picker {
   min-block-size: 44px;
-  padding-inline: 0.5rem;
-  font-size: 1rem;
-  border: 1px solid light-dark(#8a8073, #55606b);
-  border-radius: 0.5rem;
-  background: light-dark(#fff, #141c24);
+  min-inline-size: 44px;
+  padding-inline: var(--space-2);
+  font-size: var(--text-base);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-field);
   color: inherit;
 }
 
 .scrub-status {
-  margin-block: 0.5rem 0;
+  margin-block: var(--space-2) 0;
   min-block-size: 1.25rem;
-  font-size: 0.9rem;
-  color: light-dark(#8a3b00, #ffb347);
+  font-size: var(--text-sm);
+  color: var(--color-accent-ink);
 }
 
 /* ------------------------------------------------------------------ */
-/* U7 verdict panel (functional styles only; design pass comes later)  */
+/* U7 verdict panel                                                    */
 /* ------------------------------------------------------------------ */
 
 .verdict-panel {
-  margin-block-start: 1rem;
+  margin-block-start: var(--space-6);
   max-inline-size: 60ch;
 }
 
 .verdict-headline {
-  margin: 0 0 0.5rem;
-  font-size: 1.15rem;
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
   font-weight: 600;
+  text-wrap: pretty;
 }
 
 .verdict-visibility {
-  margin: 0 0 0.5rem;
-  font-size: 0.95rem;
-  color: light-dark(#8a3b00, #ffb347);
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-accent-ink);
 }
 
 .verdict-window {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-2);
 }
 
 .verdict-mornings {
-  margin: 0 0 0.75rem;
-  padding-inline-start: 1.25rem;
+  margin: 0 0 var(--space-3);
+  padding-inline-start: var(--space-4);
 }
 
 .verdict-morning {
-  margin-block-end: 0.5rem;
+  margin-block-end: var(--space-2);
 }
 
 .verdict-morning-flag {
   display: inline-block;
   margin-inline-end: 0.4rem;
   padding-inline: 0.4rem;
-  border: 1px solid light-dark(#8a8073, #55606b);
-  border-radius: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
   font-size: 0.8rem;
   font-weight: 600;
   text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-ink-muted);
 }
 
 .verdict-outlook,
 .verdict-climatology {
   display: block;
   margin: 0.15rem 0 0;
-  font-size: 0.95rem;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 
 .verdict-climatology-label {
@@ -324,20 +421,24 @@ main {
 }
 
 .verdict-placeholder {
-  padding-inline: 0.25rem;
-  background: light-dark(#ffe08a, #6b5200);
-  color: inherit;
+  padding-inline: var(--space-1);
+  background: var(--color-mark-bg);
+  color: var(--color-ink);
   font-weight: 600;
 }
 
 .verdict-feed {
-  margin: 0 0 0.5rem;
-  font-size: 0.95rem;
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
+}
+
+.verdict-feed-link {
+  color: var(--color-accent-ink);
 }
 
 .verdict-caveat {
   margin: 0;
-  font-size: 0.9rem;
-  color: light-dark(#5a5346, #a8b2bc);
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
