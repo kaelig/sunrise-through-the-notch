@@ -41,3 +41,6 @@ playwright-report
 
 # Claude agent worktrees
 .claude/worktrees
+
+# Browser automation artifacts
+.playwright-mcp
