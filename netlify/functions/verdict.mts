@@ -18,7 +18,12 @@ import {
   zonedMidnightUtc,
   type Almanac,
 } from "../../src/lib/almanac.ts";
-import { buildVerdict, canonicalDateParam, needsForecast } from "../../src/lib/verdict.ts";
+import {
+  buildVerdict,
+  canonicalDateParam,
+  needsForecast,
+  selectMornings,
+} from "../../src/lib/verdict.ts";
 import {
   fetchSightlineForecast,
   type SightlineForecast,
@@ -92,11 +97,16 @@ export function createVerdictHandler(
       const anchor =
         date === today ? currentNow : zonedMidnightUtc(date, almanac.timeZone);
 
-      const forecast = needsForecast(almanac, anchor)
+      // Selecting the covered mornings is the expensive part of a verdict, and
+      // both the skip-upstream check and the verdict itself need it: run it
+      // once and hand the same selection to both.
+      const selection = selectMornings(almanac, anchor);
+
+      const forecast = needsForecast(almanac, anchor, selection)
         ? await fetchSightlineForecast(fetchImpl, timeoutMs === undefined ? {} : { timeoutMs })
         : UNUSED_FORECAST;
 
-      const payload = buildVerdict({ now: anchor, almanac, forecast });
+      const payload = buildVerdict({ now: anchor, almanac, forecast, selection });
 
       // Degraded responses stay cacheable, just shorter-lived (KTD8, AE4).
       const sMaxAge = payload.weatherStatus === "ok" ? 900 : 300;

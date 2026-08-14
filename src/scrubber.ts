@@ -10,7 +10,7 @@
  * the behavior is testable outside a real browser.
  */
 
-const DAY_MS = 86_400_000;
+import { DAY_MS, dateAtNoonUtc } from "./lib/almanac.ts";
 
 /** "January 5, 2026" for the slider's aria-valuetext and announcements. */
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -41,7 +41,7 @@ export interface Scrubber {
 
 /** Human-readable form of a YYYY-MM-DD calendar date. */
 export function formatCalendarDate(date: string): string {
-  return dateFormatter.format(new Date(`${date}T12:00:00Z`));
+  return dateFormatter.format(dateAtNoonUtc(date));
 }
 
 function dateAtIndex(startDate: string, index: number): string {

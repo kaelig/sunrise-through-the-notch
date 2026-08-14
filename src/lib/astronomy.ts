@@ -13,6 +13,7 @@ import {
   Horizon,
   MakeTime,
   Observer,
+  Search,
   SearchAltitude,
   SearchRiseSet,
 } from "astronomy-engine";
@@ -89,7 +90,7 @@ export interface RidgeCrossing {
 const MINUTE_MS = 60_000;
 /** How far past nautical dawn to look for a ridge crossing. */
 const CROSSING_SEARCH_LIMIT_MS = 10 * 60 * MINUTE_MS;
-/** Bisection stops when the bracket is narrower than this. */
+/** The root search stops when the bracket is narrower than this. */
 const CROSSING_PRECISION_MS = 500;
 
 function toObserver(location: ObserverLocation): Observer {
@@ -168,8 +169,9 @@ export function sunPathForDate(
  * when the tracked limb's apparent altitude reaches the ridge line at the
  * sun's current azimuth (R6). Because the horizon profile is irregular, the
  * difference function (limb altitude minus interpolated ridge elevation) is
- * searched directly: minute steps to bracket the sign change, then bisection
- * to sub-second precision. Returns null if there is no nautical dawn within
+ * searched directly: minute steps to bracket the sign change, then
+ * astronomy-engine's root finder to sub-second precision. Returns null if there
+ * is no nautical dawn within
  * one day or the sun never clears the ridge within the search window.
  */
 export function findRidgeCrossing(
@@ -221,18 +223,18 @@ export function findRidgeCrossing(
   ) {
     const currentMs = dawnDate.getTime() + offset;
     if (limbMinusRidge(new Date(currentMs)) >= 0) {
-      // Bracketed: bisect [previousMs, currentMs] down to the crossing.
-      let below = previousMs;
-      let atOrAbove = currentMs;
-      while (atOrAbove - below > CROSSING_PRECISION_MS) {
-        const midpoint = Math.round((below + atOrAbove) / 2);
-        if (limbMinusRidge(new Date(midpoint)) >= 0) {
-          atOrAbove = midpoint;
-        } else {
-          below = midpoint;
-        }
-      }
-      return crossingAt(new Date(atOrAbove));
+      // Bracketed: the scan guarantees the difference is negative at
+      // `previousMs` and non-negative at `currentMs`, which is exactly the
+      // sign change astronomy-engine's own root finder wants.
+      const root = Search(
+        (time) => limbMinusRidge(time.date),
+        MakeTime(new Date(previousMs)),
+        MakeTime(new Date(currentMs)),
+        { dt_tolerance_seconds: CROSSING_PRECISION_MS / 1000 },
+      );
+      // A null return would mean the bracket did not hold; the upper end is
+      // already at or above the ridge, so it is the safe answer.
+      return crossingAt(root ? root.date : new Date(currentMs));
     }
     previousMs = currentMs;
   }

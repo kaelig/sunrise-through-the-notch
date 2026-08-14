@@ -30,7 +30,17 @@ export type { AlignmentWindow, NotchGeometry } from "./scoring.ts";
 /** Every date in the almanac is a calendar day in this zone (KTD9). */
 export const LOS_ANGELES_TIME_ZONE = "America/Los_Angeles";
 
-const DAY_MS = 86_400_000;
+/** Milliseconds in a calendar day, for the UTC date arithmetic below. */
+export const DAY_MS = 86_400_000;
+
+/**
+ * A YYYY-MM-DD date as the instant of noon UTC on it. Noon rather than midnight
+ * so that formatting the result in any American zone still lands on `date` —
+ * midnight UTC would shift back a day west of Greenwich.
+ */
+export function dateAtNoonUtc(date: string): Date {
+  return new Date(`${date}T12:00:00Z`);
+}
 
 /** A window as stored in the almanac. */
 export type AlmanacWindow = AlignmentWindow;
@@ -138,20 +148,36 @@ export function enumerateCalendarDates(
   return dates;
 }
 
+/**
+ * Formatters are expensive to construct and are keyed only by time zone here,
+ * so they are built once. `zonedMidnightUtc` alone would otherwise build two
+ * per call, on the client's date-scrub path.
+ */
+const zonePartsFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function zonePartsFormatter(timeZone: string): Intl.DateTimeFormat {
+  let formatter = zonePartsFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    zonePartsFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
 function zoneParts(
   instant: Date,
   timeZone: string,
 ): { year: number; month: number; day: number; hour: number; minute: number; second: number } {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(instant);
+  const parts = zonePartsFormatter(timeZone).formatToParts(instant);
   const read = (type: Intl.DateTimeFormatPartTypes): number => {
     const part = parts.find((candidate) => candidate.type === type);
     if (!part) throw new Error(`time zone ${timeZone} produced no ${type} part`);
@@ -196,6 +222,30 @@ export function zonedDateString(
   const { year, month, day } = zoneParts(instant, timeZone);
   const pad = (value: number): string => String(value).padStart(2, "0");
   return `${String(year).padStart(4, "0")}-${pad(month)}-${pad(day)}`;
+}
+
+const crossingTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * The published ridge-crossing instant on the local wall clock, e.g.
+ * "7:07 AM PDT". Shared by the silhouette caption and the calendar feed so the
+ * two never disagree about how a crossing time reads.
+ */
+export function formatCrossingTime(
+  crossingUtc: string,
+  timeZone: string = LOS_ANGELES_TIME_ZONE,
+): string {
+  let formatter = crossingTimeFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    });
+    crossingTimeFormatters.set(timeZone, formatter);
+  }
+  return formatter.format(new Date(crossingUtc));
 }
 
 /**

@@ -10,8 +10,8 @@
  */
 
 import {
-  LOS_ANGELES_TIME_ZONE,
   almanacDay,
+  formatCrossingTime,
   zonedMidnightUtc,
   type Almanac,
 } from "./lib/almanac.ts";
@@ -28,16 +28,7 @@ import {
   type SilhouetteMapping,
 } from "./lib/silhouette-path.ts";
 import { formatCalendarDate } from "./scrubber.ts";
-
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-/** "7:07 AM PDT" for the published ridge-crossing time. */
-const timeFormatter = new Intl.DateTimeFormat("en-US", {
-  timeZone: LOS_ANGELES_TIME_ZONE,
-  hour: "numeric",
-  minute: "2-digit",
-  timeZoneName: "short",
-});
+import { svgElement } from "./svg-dom.ts";
 
 export interface SilhouetteOptions {
   profile: HorizonProfile;
@@ -56,15 +47,6 @@ export interface SilhouetteView {
   element: HTMLElement;
   /** Renders the given almanac date (YYYY-MM-DD, must be within the span). */
   setDate(date: string): void;
-}
-
-function svgElement<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  className?: string,
-): SVGElementTagNameMap[K] {
-  const node = document.createElementNS(SVG_NS, tag);
-  if (className !== undefined) node.setAttribute("class", className);
-  return node;
 }
 
 export function createSilhouette(options: SilhouetteOptions): SilhouetteView {
@@ -156,7 +138,7 @@ export function createSilhouette(options: SilhouetteOptions): SilhouetteView {
       marker.removeAttribute("hidden");
       caption.textContent =
         `${formatCalendarDate(date)} — sun clears the ridge at ` +
-        `${timeFormatter.format(new Date(day.crossingUtc))}, alignment score ${day.score}.`;
+        `${formatCrossingTime(day.crossingUtc)}, alignment score ${day.score}.`;
     } else {
       marker.setAttribute("hidden", "hidden");
       caption.textContent = `${formatCalendarDate(date)} — no ridge crossing computed for this morning.`;

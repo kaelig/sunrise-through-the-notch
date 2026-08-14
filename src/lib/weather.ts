@@ -267,7 +267,9 @@ export function sightlineOutlook(
 ): MorningOutlook | null {
   if (forecast.status === "unavailable") return null;
   const pointIds: SightlinePointId[] =
-    forecast.status === "ok" ? ["viewpoint", "midpoint", "ridge"] : ["viewpoint"];
+    forecast.status === "ok"
+      ? SIGHTLINE_POINTS.map((point) => point.id)
+      : ["viewpoint"];
 
   let worst: { pointId: SightlinePointId; obscuration: number } | null = null;
   for (const pointId of pointIds) {

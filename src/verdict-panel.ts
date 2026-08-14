@@ -30,6 +30,7 @@ import type { OutlookTier } from "./lib/weather.ts";
 import {
   CALENDAR_FEED_PATH,
   UNOBSTRUCTED_VIEW_CAVEAT,
+  laDateLabel as dateLabel,
   type VerdictMorning,
   type VerdictPayload,
   type VerdictWindow,
@@ -92,22 +93,6 @@ function el<K extends keyof HTMLElementTagNameMap>(
   node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
-}
-
-/** "Monday, September 14" — falls back to the raw string if unparseable. */
-function dateLabel(date: string, timeZone: string): string {
-  const ms = Date.parse(`${date}T12:00:00Z`);
-  if (!Number.isFinite(ms)) return date;
-  try {
-    return new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-    }).format(new Date(ms));
-  } catch {
-    return date;
-  }
 }
 
 /* ------------------------------------------------------------------ */

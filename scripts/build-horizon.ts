@@ -14,9 +14,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import pngjs from "pngjs";
+import { DEG, SEED_ANCHOR, initialBearingDeg } from "../src/lib/geo.ts";
 import type { HorizonProfile, NotchCandidate } from "../src/lib/horizon.ts";
-
-const DEG = Math.PI / 180;
+import { readViewpoint } from "./config-io.ts";
 
 export const EARTH_RADIUS_M = 6371000;
 export const DEFAULT_REFRACTION_K = 0.13;
@@ -80,23 +80,6 @@ export function destinationPoint(
       Math.cos(delta) - Math.sin(phi1) * sinPhi2,
     );
   return { latDeg: phi2 / DEG, lonDeg: lambda2 / DEG };
-}
-
-/** Initial great-circle bearing from point 1 toward point 2, degrees true. */
-export function initialBearingDeg(
-  lat1Deg: number,
-  lon1Deg: number,
-  lat2Deg: number,
-  lon2Deg: number,
-): number {
-  const phi1 = lat1Deg * DEG;
-  const phi2 = lat2Deg * DEG;
-  const dLambda = (lon2Deg - lon1Deg) * DEG;
-  const y = Math.sin(dLambda) * Math.cos(phi2);
-  const x =
-    Math.cos(phi1) * Math.sin(phi2) -
-    Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
-  return ((Math.atan2(y, x) / DEG) + 360) % 360;
 }
 
 export interface RayMarchParams {
@@ -467,40 +450,13 @@ function createTileSampler(
   };
 }
 
-interface ViewpointConfig {
-  latitude: number;
-  longitude: number;
-  eyeElevationM: number;
-}
-
-function readViewpoint(path: string): ViewpointConfig {
-  const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-  const { latitude, longitude, eyeElevationM } = raw;
-  if (
-    typeof latitude !== "number" ||
-    typeof longitude !== "number" ||
-    typeof eyeElevationM !== "number" ||
-    !Number.isFinite(latitude) ||
-    !Number.isFinite(longitude) ||
-    !Number.isFinite(eyeElevationM)
-  ) {
-    throw new Error(
-      `invalid ${path}: expected numeric latitude, longitude, eyeElevationM`,
-    );
-  }
-  return { latitude, longitude, eyeElevationM };
-}
-
-/** Direction anchor from the plan (South Fork Tolt Reservoir), R1 seed. */
-const SEED_ANCHOR = { latitude: 47.701505, longitude: -121.65336 };
-
 async function main(): Promise<void> {
   const root = dirname(dirname(fileURLToPath(import.meta.url)));
   const viewpoint = readViewpoint(join(root, "config", "viewpoint.json"));
   const params: RayMarchParams = {
     latitudeDeg: viewpoint.latitude,
     longitudeDeg: viewpoint.longitude,
-    eyeElevationM: viewpoint.eyeElevationM,
+    eyeElevationM: viewpoint.elevationMeters,
     azimuthStartDeg: 60,
     azimuthEndDeg: 120,
     azimuthStepDeg: 0.05,

@@ -17,6 +17,7 @@ import notchConfigJson from "../config/notch.json";
 import viewpointJson from "../config/viewpoint.json";
 import candidatesJson from "../data/candidates.json";
 import horizonJson from "../data/horizon.json";
+import { SEED_ANCHOR, initialBearingDeg } from "./lib/geo.ts";
 import type { HorizonProfile, NotchCandidate } from "./lib/horizon.ts";
 import { parseNotchConfig, type NotchConfig } from "./lib/notch-config.ts";
 import {
@@ -24,35 +25,7 @@ import {
   silhouettePathData,
   type SilhouetteMapping,
 } from "./lib/silhouette-path.ts";
-
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-/** Direction anchor from the plan (South Fork Tolt Reservoir), R1 seed. */
-const SEED_ANCHOR = { latitude: 47.701505, longitude: -121.65336 };
-
-const DEG = Math.PI / 180;
-
-/**
- * Initial great-circle bearing from point 1 toward point 2, degrees true —
- * the same formula the terrain pipeline uses to report the seed bearing
- * (scripts/build-horizon.ts, which cannot be imported here because it pulls
- * in Node-only modules).
- */
-export function initialBearingDeg(
-  lat1Deg: number,
-  lon1Deg: number,
-  lat2Deg: number,
-  lon2Deg: number,
-): number {
-  const phi1 = lat1Deg * DEG;
-  const phi2 = lat2Deg * DEG;
-  const deltaLambda = (lon2Deg - lon1Deg) * DEG;
-  const y = Math.sin(deltaLambda) * Math.cos(phi2);
-  const x =
-    Math.cos(phi1) * Math.sin(phi2) -
-    Math.sin(phi1) * Math.cos(phi2) * Math.cos(deltaLambda);
-  return ((Math.atan2(y, x) / DEG) + 360) % 360;
-}
+import { svgElement } from "./svg-dom.ts";
 
 /** Candidates whose shoulder span contains the given bearing. */
 export function candidatesContaining(
@@ -142,8 +115,7 @@ function miniSilhouette(
   profile: HorizonProfile,
 ): SVGSVGElement {
   const mapping = miniSilhouetteMapping(candidate, profile);
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("class", "candidate-mini");
+  const svg = svgElement("svg", "candidate-mini");
   svg.setAttribute("viewBox", `0 0 ${mapping.width} ${mapping.height}`);
   svg.setAttribute("role", "img");
   svg.setAttribute(
@@ -155,12 +127,10 @@ function miniSilhouette(
   // The full profile through a window mapped to this candidate's span; points
   // outside the viewBox are clipped by the SVG viewport (same trick as the
   // sun track exiting the U5 scene).
-  const terrain = document.createElementNS(SVG_NS, "path");
-  terrain.setAttribute("class", "terrain");
+  const terrain = svgElement("path", "terrain");
   terrain.setAttribute("d", silhouettePathData(profile, mapping));
 
-  const highlight = document.createElementNS(SVG_NS, "path");
-  highlight.setAttribute("class", "notch-highlight");
+  const highlight = svgElement("path", "notch-highlight");
   highlight.setAttribute(
     "d",
     ridgeLinePathData(profile, mapping, candidate.azimuthLeft, candidate.azimuthRight),

@@ -33,7 +33,7 @@
  * v4.1 release.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -55,6 +55,7 @@ import {
   silhouettePathData,
   type SilhouetteMapping,
 } from "../src/lib/silhouette-path.ts";
+import { readHorizonProfile, readJson } from "./config-io.ts";
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
@@ -307,17 +308,6 @@ export async function renderCardPng(
   return rendered.asPng();
 }
 
-function readJson(path: string, hint: string): unknown {
-  if (!existsSync(path)) {
-    throw new Error(`missing ${path} — ${hint}`);
-  }
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch (cause) {
-    throw new Error(`invalid JSON in ${path}: ${(cause as Error).message}`);
-  }
-}
-
 function readAlmanac(path: string): Almanac {
   const raw = readJson(path, "run `node scripts/build-almanac.ts` first");
   if (typeof raw !== "object" || raw === null) {
@@ -328,20 +318,6 @@ function readAlmanac(path: string): Almanac {
     throw new Error(`invalid ${path}: missing windows or notch`);
   }
   return almanac;
-}
-
-function readHorizonProfile(path: string): HorizonProfile {
-  const raw = readJson(path, "run `npm run horizon` first");
-  const profile = raw as HorizonProfile;
-  if (
-    typeof profile.azimuthStart !== "number" ||
-    typeof profile.azimuthStep !== "number" ||
-    !Array.isArray(profile.elevations) ||
-    profile.elevations.length === 0
-  ) {
-    throw new Error(`invalid ${path}: not a horizon profile`);
-  }
-  return profile;
 }
 
 async function main(): Promise<void> {

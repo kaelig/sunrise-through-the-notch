@@ -18,10 +18,12 @@ import ical, { ICalCalendarMethod } from "ical-generator";
 
 import {
   LOS_ANGELES_TIME_ZONE,
+  formatCrossingTime,
   zonedDateString,
   type Almanac,
   type AlmanacDay,
 } from "./almanac.ts";
+import { timeLabelForScore } from "./verdict.ts";
 
 /** Calendar display name (R9). */
 export const CALENDAR_NAME = "Sunrise Through the Notch";
@@ -45,22 +47,9 @@ export function eventUid(date: string, host: string): string {
   return `alignment-${date}@${host}`;
 }
 
-/** "7:39 AM PDT" — the crossing instant on the LA wall clock. */
-export function localSunriseTime(
-  crossingUtc: string,
-  timeZone: string = LOS_ANGELES_TIME_ZONE,
-): string {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  }).format(new Date(crossingUtc));
-}
-
-/** Wording keyed to the score, consistent with the verdict copy. */
+/** Wording keyed to the score, on the verdict's own KTD9 rule. */
 function alignmentPhrase(score: number): string {
-  return score > 0
+  return timeLabelForScore(score) === "in-the-notch"
     ? "the sun rises in the notch"
     : "the sun clears the ridge outside the notch";
 }
@@ -94,7 +83,7 @@ export function buildCalendarFeed(options: CalendarFeedOptions): string {
 
   for (const day of feedMornings(almanac, currentYear)) {
     const start = new Date(day.crossingUtc);
-    const sunrise = localSunriseTime(day.crossingUtc, timeZone);
+    const sunrise = formatCrossingTime(day.crossingUtc, timeZone);
     const azimuth =
       day.crossingAzimuthDeg === null
         ? ""

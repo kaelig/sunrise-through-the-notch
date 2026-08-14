@@ -17,8 +17,10 @@
  */
 
 import {
+  DAY_MS,
   LOS_ANGELES_TIME_ZONE,
   almanacDay,
+  dateAtNoonUtc,
   enumerateCalendarDates,
   nextWindowAfter,
   windowContaining,
@@ -35,8 +37,6 @@ import {
 } from "./weather.ts";
 
 export type { MorningOutlook } from "./weather.ts";
-
-const DAY_MS = 86_400_000;
 
 /** Mornings whose crossing sits within this many days can get a live outlook. */
 export const FORECAST_HORIZON_DAYS = 10;
@@ -123,6 +123,11 @@ export interface VerdictInput {
   now: Date;
   almanac: Almanac;
   forecast: SightlineForecast;
+  /**
+   * The morning selection for `now`, when the caller already computed it.
+   * Used verbatim; omitting it selects afresh.
+   */
+  selection?: Selection;
 }
 
 /** KTD9: reserve "in the notch" phrasing for scoring days. */
@@ -184,13 +189,19 @@ function windowDays(almanac: Almanac, window: AlmanacWindow): AlmanacDay[] {
   return days;
 }
 
-interface Selection {
+/** Which mornings a verdict at `now` covers, and under which state. */
+export interface Selection {
   state: VerdictState;
   window: AlmanacWindow | null;
   mornings: AlmanacDay[];
 }
 
-function selectMornings(almanac: Almanac, now: Date): Selection {
+/**
+ * The morning selection for `now`. Exported so a caller that needs both
+ * `needsForecast` and `buildVerdict` — the function shell does — can run this
+ * once per request and hand the result to both instead of repeating it.
+ */
+export function selectMornings(almanac: Almanac, now: Date): Selection {
   const today = zonedDateString(now, almanac.timeZone);
   const nowMs = now.getTime();
 
@@ -216,11 +227,16 @@ function selectMornings(almanac: Almanac, now: Date): Selection {
 
 /**
  * Whether a verdict computed at `now` would consult the forecast at all —
- * lets the function shell skip the upstream call in the off-season.
+ * lets the function shell skip the upstream call in the off-season. Pass
+ * `selection` when the caller has already run `selectMornings` for this
+ * instant; omitting it selects afresh.
  */
-export function needsForecast(almanac: Almanac, now: Date): boolean {
-  const { mornings } = selectMornings(almanac, now);
-  return mornings.some((day) => isWithinHorizon(day, now.getTime()));
+export function needsForecast(
+  almanac: Almanac,
+  now: Date,
+  selection: Selection = selectMornings(almanac, now),
+): boolean {
+  return selection.mornings.some((day) => isWithinHorizon(day, now.getTime()));
 }
 
 function laTime(instantMs: number, timeZone: string): string {
@@ -232,14 +248,25 @@ function laTime(instantMs: number, timeZone: string): string {
   }).format(new Date(instantMs));
 }
 
-function laDateLabel(date: string, timeZone: string): string {
-  // Noon UTC always falls on `date` in any American zone.
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  }).format(new Date(Date.parse(`${date}T12:00:00Z`)));
+/**
+ * "Monday, September 14" for a YYYY-MM-DD date. Falls back to the raw string
+ * if it will not parse or the zone is rejected — the verdict itself only ever
+ * passes trusted almanac dates, but the homepage panel renders this from a
+ * fetched payload.
+ */
+export function laDateLabel(date: string, timeZone: string): string {
+  const instant = dateAtNoonUtc(date);
+  if (!Number.isFinite(instant.getTime())) return date;
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    }).format(instant);
+  } catch {
+    return date;
+  }
 }
 
 function toVerdictMorning(
@@ -308,14 +335,21 @@ function inWindowHeadline(
   timeZone: string,
 ): string {
   const phrase = crossingPhrase(best, timeZone);
-  const lead =
-    recommendation === "go-look"
-      ? `Go look: ${phrase}, and the forecast looks clear.`
-      : recommendation === "maybe"
-        ? `Maybe: ${phrase}, but clouds could get in the way.`
-        : recommendation === "poor"
-          ? `Long shot: ${phrase}, though the forecast looks cloudy.`
-          : `Best alignment: ${phrase}; the visibility outlook is unavailable.`;
+  let lead: string;
+  switch (recommendation) {
+    case "go-look":
+      lead = `Go look: ${phrase}, and the forecast looks clear.`;
+      break;
+    case "maybe":
+      lead = `Maybe: ${phrase}, but clouds could get in the way.`;
+      break;
+    case "poor":
+      lead = `Long shot: ${phrase}, though the forecast looks cloudy.`;
+      break;
+    case "unknown":
+      lead = `Best alignment: ${phrase}; the visibility outlook is unavailable.`;
+      break;
+  }
   if (!backup) return lead;
   const backupTime = backup.crossingLocalTime ?? "sunrise";
   return `${lead} Backup: ${laDateLabel(backup.date, timeZone)} at ${backupTime}.`;
@@ -347,7 +381,7 @@ export function buildVerdict(input: VerdictInput): VerdictPayload {
   const today = zonedDateString(now, timeZone);
   const nowMs = now.getTime();
 
-  const selection = selectMornings(almanac, now);
+  const selection = input.selection ?? selectMornings(almanac, now);
   const mornings = selection.mornings.map((day) =>
     toVerdictMorning(day, nowMs, forecast, timeZone),
   );

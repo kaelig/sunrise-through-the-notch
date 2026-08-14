@@ -17,7 +17,7 @@
  * day-to-day drift.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -36,24 +36,15 @@ import {
   checkNotchWidth,
   findUndersizedWindows,
 } from "../src/lib/scoring.ts";
+import { readHorizonProfile, readJson, readViewpoint } from "./config-io.ts";
 
 /** How many years past the build year the almanac covers (KTD4). */
 export const ALMANAC_SPAN_YEARS = 5;
 
-function readJson(path: string): unknown {
-  if (!existsSync(path)) {
-    throw new Error(`missing ${path} — run \`npm run horizon\` first?`);
-  }
-  const text = readFileSync(path, "utf8");
-  try {
-    return JSON.parse(text);
-  } catch (cause) {
-    throw new Error(`invalid JSON in ${path}: ${(cause as Error).message}`);
-  }
-}
+const HORIZON_HINT = "run `npm run horizon` first";
 
 function readCandidates(path: string): NotchCandidate[] {
-  const raw = readJson(path);
+  const raw = readJson(path, HORIZON_HINT);
   if (!Array.isArray(raw)) {
     throw new Error(`invalid ${path}: expected an array of notch candidates`);
   }
@@ -76,47 +67,18 @@ function readCandidates(path: string): NotchCandidate[] {
   return raw as NotchCandidate[];
 }
 
-function readHorizonProfile(path: string): HorizonProfile {
-  const raw = readJson(path);
-  if (typeof raw !== "object" || raw === null) {
-    throw new Error(`invalid ${path}: expected a horizon profile object`);
-  }
-  const profile = raw as Record<string, unknown>;
-  const { azimuthStart, azimuthStep, elevations } = profile;
-  if (typeof azimuthStart !== "number" || typeof azimuthStep !== "number") {
-    throw new Error(`invalid ${path}: azimuthStart and azimuthStep must be numbers`);
-  }
-  if (!Array.isArray(elevations) || elevations.length === 0) {
-    throw new Error(`invalid ${path}: elevations must be a non-empty array`);
-  }
-  return { azimuthStart, azimuthStep, elevations: elevations as number[] };
-}
-
-function readViewpoint(path: string): ObserverLocation {
-  const raw = readJson(path);
-  if (typeof raw !== "object" || raw === null) {
-    throw new Error(`invalid ${path}: expected a viewpoint object`);
-  }
-  const { latitude, longitude, eyeElevationM } = raw as Record<string, unknown>;
-  if (
-    typeof latitude !== "number" ||
-    typeof longitude !== "number" ||
-    typeof eyeElevationM !== "number"
-  ) {
-    throw new Error(
-      `invalid ${path}: expected numeric latitude, longitude, eyeElevationM`,
-    );
-  }
-  return { latitude, longitude, elevationMeters: eyeElevationM };
-}
-
 /**
  * Reads config/notch.json and data/candidates.json and resolves the selection
  * (KTD13). Throws — loudly and specifically — rather than let the build derive
  * five years of confident sunrise times against a notch nobody chose.
  */
 export function loadNotchSelection(root: string): AlmanacNotch {
-  const config = parseNotchConfig(readJson(join(root, "config", "notch.json")));
+  const config = parseNotchConfig(
+    readJson(
+      join(root, "config", "notch.json"),
+      "config/notch.json is committed — restore it?",
+    ),
+  );
   const candidates = readCandidates(join(root, "data", "candidates.json"));
   const selected = resolveNotch(config, candidates);
   return {
