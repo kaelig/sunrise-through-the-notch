@@ -8,8 +8,15 @@
  * Division of authority (KTD5) is unchanged from the previous scene: the
  * ALMANAC is authoritative for the published crossing time and the sun's
  * anchor position (upper limb tangent to the ridge at the crossing azimuth at
- * t = 0); the client-side astronomy supplies only the SLOPE of the rise path
- * that the light rail sweeps along.
+ * t = 0); the client-side astronomy supplies only the SHAPE of the rise path
+ * that the light rail sweeps along — real sun positions, applied as deltas
+ * from the published instant, so the two agree exactly at t = 0.
+ *
+ * That shape is what lets the rail reach real night (R7, KTD8): every morning
+ * derives its own floor, the offset where the sun has sunk to star saturation
+ * (−11°) without leaving the palette's painted domain (its lowest keyframe is
+ * −12°, below which every frame would render alike). The entrance opens from
+ * that floor, dwells there long enough for the stars to register, and rises.
  *
  * The frame breathes: it always holds both the notch and the sun, zooming to
  * a telephoto V on alignment mornings and pulling wide when the sun rises far
@@ -71,9 +78,32 @@ const CLOUD_DRIFT_SECONDS: Readonly<Record<CloudBandId, number>> = {
 /** Where the light comes to rest: two minutes past the published crossing. */
 export const REST_LIGHT_T = 2;
 
-/** The light rail's bounds, minutes relative to the published crossing. */
+/**
+ * The light rail's upper bound, and the fallback lower bound for a morning
+ * with no published crossing (where the sun model is a frozen −12° and the
+ * rail has nothing to derive a floor from). Every crossing morning derives
+ * its own floor instead — see `lightFloorFor`.
+ */
 export const LIGHT_T_MIN = -45;
 export const LIGHT_T_MAX = 15;
+
+/** Sun altitude at which the star field is fully out (see draw's --star-op). */
+const STAR_SATURATION_ALT = -11;
+/** The palette's lowest keyframe: below it every frame renders identically. */
+const PAINTED_FLOOR_ALT = -12;
+/** How far back the floor search will reach, minutes. */
+const FLOOR_SEARCH_LIMIT = 180;
+
+/** The entrance's sweep rate, minutes of light-t per second. */
+const ENTRANCE_MIN_PER_SECOND = 45 / 2.7;
+/** How long the entrance holds in the dark before the light starts to rise. */
+const ENTRANCE_DWELL_MS = 900;
+
+/** Quietest and loudest gap between shooting stars, milliseconds. */
+const STREAK_GAP_MS = 8_000;
+const STREAK_JITTER_MS = 12_000;
+/** How long one streak takes to cross its patch of sky. */
+const STREAK_MS = 900;
 
 /** Vertical relief exaggeration, stated in the colophon scale note. */
 export const RELIEF_EXAGGERATION = 1.6;
@@ -111,6 +141,19 @@ export interface SceneView {
   getDate(): string;
   /** Whether the selected morning has a published ridge crossing. */
   hasCrossing(): boolean;
+  /**
+   * The light rail's range for the selected morning (R7, KTD8). The floor is
+   * derived per date; the ceiling is fixed.
+   */
+  getLightBounds(): { min: number; max: number };
+  /** The sun altitude the current frame is painted from, degrees. */
+  getSunAltitude(): number;
+  /**
+   * Stops or restarts the scene's ambient motion — cloud drift, star twinkle
+   * and shooting stars — leaving the light itself alone. Reduced motion is
+   * already permanently paused; this cannot un-pause it.
+   */
+  setAmbientPaused(paused: boolean): void;
   /** The current view mapping (for tests): degrees in frame and its center. */
   getView(): { spanDeg: number; centerAz: number };
   /**
@@ -131,19 +174,41 @@ interface SunModel {
   crossingUtc: string | null;
 }
 
+interface Star {
+  x: number;
+  y: number;
+  r: number;
+  /** Seeded opacity: the field's depth, and the twinkle's ceiling. */
+  o: number;
+  /** Whether this one breathes (R6) — about a quarter of the field. */
+  twinkle: boolean;
+  /** Seconds per breath, and where in that breath the star starts. */
+  period: number;
+  delay: number;
+}
+
 /** Deterministic star field in normalised coordinates; resize is free. */
-function starField(): { x: number; y: number; r: number; o: number }[] {
+function starField(): Star[] {
   let seed = 20260923;
   const rnd = (): number => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
-  return Array.from({ length: 260 }, () => ({
-    x: rnd(),
-    y: rnd() ** 1.5,
-    r: 0.35 + rnd() ** 2.4 * 1.15,
-    o: 0.2 + rnd() * 0.8,
-  }));
+  // Every star draws the same number of values from the stream whether it
+  // twinkles or not, so the field is identical to the one before U4.
+  return Array.from({ length: 260 }, () => {
+    const star = {
+      x: rnd(),
+      y: rnd() ** 1.5,
+      r: 0.35 + rnd() ** 2.4 * 1.15,
+      o: 0.2 + rnd() * 0.8,
+    };
+    const twinkle = rnd() < 0.25;
+    const period = 3 + rnd() * 4;
+    // A negative delay starts each star mid-breath: the field is already
+    // alive on the first frame instead of pulsing in unison from it.
+    return { ...star, twinkle, period, delay: -rnd() * period };
+  });
 }
 
 export function createScene(options: SceneOptions): SceneView {
@@ -176,7 +241,6 @@ export function createScene(options: SceneOptions): SceneView {
   const clouds = document.createElement("div");
   clouds.className = "clouds";
   clouds.setAttribute("aria-hidden", "true");
-  if (reducedMotion) clouds.classList.add("clouds--static");
 
   const PUFFS = cloudPuffs();
   const cloudDecks = CLOUD_BAND_IDS.map((id) => {
@@ -316,13 +380,29 @@ export function createScene(options: SceneOptions): SceneView {
     notchMark,
   );
 
+  /* R6: the twinkle rides on a wrapping group, never on the circle. The
+     seeded opacity is a presentation attribute, which loses the cascade to
+     any author rule — animating the circle's own opacity would erase the
+     field's depth and leave 260 stars at one brightness. Multiplying a group
+     opacity by it keeps every star as near or as far as the seed made it.
+     Positions are addressed through this array rather than stars.children,
+     which the wrappers and the shooting stars both perturb. */
   const STARS = starField();
-  for (const s of STARS) {
-    const c = svgElement("circle", "star");
-    c.setAttribute("r", s.r.toFixed(2));
-    c.setAttribute("opacity", s.o.toFixed(2));
-    stars.append(c);
-  }
+  const starNodes = STARS.map((s) => {
+    const circle = svgElement("circle", "star");
+    circle.setAttribute("r", s.r.toFixed(2));
+    circle.setAttribute("opacity", s.o.toFixed(2));
+    if (!s.twinkle) {
+      stars.append(circle);
+      return circle;
+    }
+    const group = svgElement("g", "star-tw");
+    group.style.setProperty("--tw-dur", `${s.period.toFixed(2)}s`);
+    group.style.setProperty("--tw-delay", `${s.delay.toFixed(2)}s`);
+    group.append(circle);
+    stars.append(group);
+    return circle;
+  });
 
   /* ---------------------------------------------------------------- */
   /* Geometry                                                          */
@@ -337,8 +417,11 @@ export function createScene(options: SceneOptions): SceneView {
 
   /**
    * KTD5: anchor at the almanac's crossing (upper limb tangent to the ridge
-   * at the published azimuth); slope from real astronomy sampled around the
-   * published instant.
+   * at the published azimuth); path shape from real astronomy, applied as
+   * deltas from the published instant. At t = 0 the deltas are zero, so the
+   * model still agrees with the published crossing exactly; away from it the
+   * path curves the way the sky actually does, which is what makes an hour of
+   * rail honest instead of a straight line extrapolated from ten minutes.
    */
   function sunModelFor(date: string): SunModel {
     const day = almanacDay(almanac, date);
@@ -347,21 +430,58 @@ export function createScene(options: SceneOptions): SceneView {
       return {
         hasCrossing: false,
         crossingUtc: null,
-        at: () => ({ az: notch.azimuthCenter, alt: -12 }),
+        at: () => ({ az: notch.azimuthCenter, alt: PAINTED_FLOOR_ALT }),
       };
     }
     const crossing = new Date(day.crossingUtc);
     const p0 = sunPosition(crossing, observer);
-    const p1 = sunPosition(new Date(crossing.getTime() + 10 * 60_000), observer);
-    const dAz = (p1.azimuthDeg - p0.azimuthDeg) / 10;
-    const dAlt = (p1.altitudeDeg - p0.altitudeDeg) / 10;
     const az0 = day.crossingAzimuthDeg;
     const alt0 = ridgeElevation(az0) - SUN_DIAMETER_DEG / 2;
     return {
       hasCrossing: true,
       crossingUtc: day.crossingUtc,
-      at: (t: number) => ({ az: az0 + dAz * t, alt: alt0 + dAlt * t }),
+      at: (t: number) => {
+        if (t === 0) return { az: az0, alt: alt0 };
+        const p = sunPosition(new Date(crossing.getTime() + t * 60_000), observer);
+        return {
+          az: az0 + (p.azimuthDeg - p0.azimuthDeg),
+          alt: alt0 + (p.altitudeDeg - p0.altitudeDeg),
+        };
+      },
     };
+  }
+
+  /**
+   * How far back the rail reaches on this morning (R7, KTD8): the deepest
+   * minute offset that has the stars fully out and is still inside the
+   * palette's painted domain. A fixed bound cannot do both — the sun sinks at
+   * its own rate on every date, and a minute too far paints the same frozen
+   * frame as every minute after it.
+   */
+  function lightFloorFor(model: SunModel): number {
+    if (!model.hasCrossing) return LIGHT_T_MIN;
+    const alt0 = model.at(0).alt;
+    const perMinute = (model.at(10).alt - alt0) / 10;
+    if (perMinute <= 0) return LIGHT_T_MIN;
+    // The rate is not constant over an hour, so the straight-line estimate is
+    // only a starting point; the two walks settle it against real altitudes.
+    let t = Math.max(
+      -FLOOR_SEARCH_LIMIT,
+      Math.round((STAR_SATURATION_ALT - alt0) / perMinute),
+    );
+    for (
+      let step = 0;
+      step < FLOOR_SEARCH_LIMIT && t > -FLOOR_SEARCH_LIMIT;
+      step += 1
+    ) {
+      if (model.at(t).alt <= STAR_SATURATION_ALT) break;
+      t -= 1;
+    }
+    for (let step = 0; step < FLOOR_SEARCH_LIMIT && t < 0; step += 1) {
+      if (model.at(t).alt >= PAINTED_FLOOR_ALT) break;
+      t += 1;
+    }
+    return Math.min(0, t);
   }
 
   /* ---------------------------------------------------------------- */
@@ -370,10 +490,13 @@ export function createScene(options: SceneOptions): SceneView {
 
   let currentDate = almanac.startDate;
   let model: SunModel = sunModelFor(currentDate);
+  let lightFloor = lightFloorFor(model);
   let lightT = REST_LIGHT_T;
   let span = 0;
   let viewCenter = notch.azimuthCenter;
   let ridgeY = 0;
+  /** The altitude the last frame was painted from (R7's testable claim). */
+  let sunAltitude = PAINTED_FLOOR_ALT;
 
   /** The morning's cloud layers, or null for "no live forecast" (R3). */
   let weather: CloudSample | null = null;
@@ -470,7 +593,8 @@ export function createScene(options: SceneOptions): SceneView {
     // sun still gets through reads the raw layers, not the capped obscuration
     // figure, or a half-covered morning would extinguish the sunrise.
     const sun = model.at(lightT);
-    const hSun = model.hasCrossing ? sun.alt : -12;
+    const hSun = model.hasCrossing ? sun.alt : PAINTED_FLOOR_ALT;
+    sunAltitude = hSun;
     const stops = skyStopsAt(hSun);
     lastStops = stops;
     const bands = weather ? cloudBands(weather, stops) : null;
@@ -517,7 +641,7 @@ export function createScene(options: SceneOptions): SceneView {
       const rest = model.at(0);
       const dAltPerMin = rise.alt - rest.alt;
       const tLow = Math.max(
-        -44,
+        lightFloor + 1,
         (lowest - 150 / pxPerAlt - rest.alt) / dAltPerMin,
       );
       const a = model.at(Math.min(tLow, lightT));
@@ -557,7 +681,7 @@ export function createScene(options: SceneOptions): SceneView {
     rootStyle().setProperty("--ridge-y", `${ridgeY.toFixed(0)}px`);
     rootStyle().setProperty(
       "--star-op",
-      ((1 - smoothstep(-11, -3.5, hSun)) * starsThrough).toFixed(3),
+      ((1 - smoothstep(STAR_SATURATION_ALT, -3.5, hSun)) * starsThrough).toFixed(3),
     );
 
     // The rim: brightest where the sun is about to break, and only there.
@@ -585,10 +709,9 @@ export function createScene(options: SceneOptions): SceneView {
     haze.setAttribute("transform", "translate(0 -7)");
 
     /* --- stars ------------------------------------------------------ */
-    const nodes = stars.children;
     for (let i = 0; i < STARS.length; i += 1) {
       const s = STARS[i];
-      const node = nodes[i];
+      const node = starNodes[i];
       if (!s || !node) continue;
       node.setAttribute("cx", (s.x * w).toFixed(1));
       node.setAttribute("cy", (s.y * ridgeY * 0.94).toFixed(1));
@@ -618,6 +741,117 @@ export function createScene(options: SceneOptions): SceneView {
             `no ridge crossing is computed for this morning.`,
     );
   }
+
+  /* ---------------------------------------------------------------- */
+  /* Ambient motion: the twinkle, and the occasional shooting star     */
+  /* ---------------------------------------------------------------- */
+
+  /* R10: no persistent rAF for any of this. The twinkle is CSS, and a streak
+     is one scheduled, self-removing element — nothing runs between them, and
+     a hidden tab or a paused scene has no timer pending at all. */
+
+  let ambientPaused = false;
+  let nextStreak: ReturnType<typeof setTimeout> | null = null;
+  let streakNode: SVGLineElement | null = null;
+  let streakSweep: ReturnType<typeof setTimeout> | null = null;
+
+  const pageHidden = (): boolean => document.visibilityState === "hidden";
+
+  /** Whether ambient motion should be running at all right now. */
+  const ambientRuns = (): boolean =>
+    !reducedMotion && !ambientPaused && !pageHidden();
+
+  /** R8: switched off, not sped up — the reduced-motion clamp strobes. */
+  function applyStillness(): void {
+    const still = reducedMotion || ambientPaused;
+    clouds.classList.toggle("clouds--static", still);
+    stars.classList.toggle("stars--static", still);
+  }
+
+  function clearStreak(): void {
+    if (streakSweep !== null) {
+      clearTimeout(streakSweep);
+      streakSweep = null;
+    }
+    streakNode?.remove();
+    streakNode = null;
+  }
+
+  function fireStreak(): void {
+    if (!ambientRuns()) return;
+    clearStreak();
+    const { width: w } = viewport();
+    const top = (ridgeY > 0 ? ridgeY : viewport().height * 0.55) * 0.9;
+    const x = (0.08 + Math.random() * 0.84) * w;
+    const y = (0.04 + Math.random() * 0.5) * top;
+    const length = (0.08 + Math.random() * 0.07) * w;
+    const dx = (Math.random() < 0.5 ? -1 : 1) * length * 0.88;
+    const dy = length * 0.48;
+
+    const line = svgElement("line", "shooting-star");
+    line.setAttribute("x1", x.toFixed(1));
+    line.setAttribute("y1", y.toFixed(1));
+    line.setAttribute("x2", (x + dx).toFixed(1));
+    line.setAttribute("y2", (y + dy).toFixed(1));
+    // Inside g.stars, so a streak fades with the dawn exactly as the field
+    // does; invisible until the animation gives it its one pass.
+    line.setAttribute("opacity", "0");
+    stars.append(line);
+    streakNode = line;
+
+    if (typeof line.animate === "function") {
+      const travel = (k: number): string =>
+        `translate(${(dx * k).toFixed(1)}px, ${(dy * k).toFixed(1)}px)`;
+      line
+        .animate(
+          [
+            { opacity: 0, transform: travel(-0.55) },
+            { opacity: 0.85, offset: 0.35 },
+            { opacity: 0, transform: travel(0.55) },
+          ],
+          { duration: STREAK_MS, easing: "cubic-bezier(0.2, 0.6, 0.4, 1)" },
+        )
+        .finished.then(
+          () => {
+            if (streakNode === line) clearStreak();
+          },
+          () => undefined,
+        );
+    }
+    // A paused animation never finishes, so the promise above can never be
+    // the only thing holding the node: this timer always outlives the sweep.
+    streakSweep = setTimeout(() => {
+      streakSweep = null;
+      if (streakNode === line) clearStreak();
+    }, STREAK_MS + 200);
+  }
+
+  function scheduleStreak(): void {
+    if (nextStreak !== null || !ambientRuns()) return;
+    nextStreak = setTimeout(
+      () => {
+        nextStreak = null;
+        fireStreak();
+        scheduleStreak();
+      },
+      STREAK_GAP_MS + Math.random() * STREAK_JITTER_MS,
+    );
+  }
+
+  function suspendStreaks(): void {
+    if (nextStreak !== null) {
+      clearTimeout(nextStreak);
+      nextStreak = null;
+    }
+    clearStreak();
+  }
+
+  applyStillness();
+  document.addEventListener("visibilitychange", () => {
+    if (pageHidden()) suspendStreaks();
+    else scheduleStreak();
+  });
+  scheduleStreak();
 
   /* ---------------------------------------------------------------- */
   /* Breathing frame                                                   */
@@ -652,10 +886,14 @@ export function createScene(options: SceneOptions): SceneView {
     setDate(date: string): void {
       currentDate = date;
       model = sunModelFor(date);
+      lightFloor = lightFloorFor(model);
+      // A morning that does not reach as far back as the last one cannot be
+      // left holding its predecessor's position.
+      lightT = Math.max(lightFloor, Math.min(LIGHT_T_MAX, lightT));
       schedule();
     },
     setLightT(t: number): void {
-      lightT = Math.max(LIGHT_T_MIN, Math.min(LIGHT_T_MAX, t));
+      lightT = Math.max(lightFloor, Math.min(LIGHT_T_MAX, t));
       schedule();
     },
     setWeather(outlook: MorningOutlook | null): void {
@@ -675,6 +913,14 @@ export function createScene(options: SceneOptions): SceneView {
     getLightT: () => lightT,
     getDate: () => currentDate,
     hasCrossing: () => model.hasCrossing,
+    getLightBounds: () => ({ min: lightFloor, max: LIGHT_T_MAX }),
+    getSunAltitude: () => sunAltitude,
+    setAmbientPaused(paused: boolean): void {
+      ambientPaused = paused;
+      applyStillness();
+      if (ambientRuns()) scheduleStreak();
+      else suspendStreaks();
+    },
     getView: () => ({ spanDeg: span, centerAz: viewCenter }),
     measure,
     draw,
@@ -686,12 +932,19 @@ export function createScene(options: SceneOptions): SceneView {
         return;
       }
       entering = true;
-      lightT = LIGHT_T_MIN + 1;
+      // R7: open on the morning's own darkness and HOLD there, so the stars
+      // are something the visitor sees rather than something they miss.
+      lightT = lightFloor;
       const from = lightT;
       const start = performance.now();
-      const DURATION = 2700;
+      // Keep the sweep rate the entrance has always had, whatever the floor:
+      // a deeper morning takes longer, it does not move faster.
+      const DURATION = ((REST_LIGHT_T - from) / ENTRANCE_MIN_PER_SECOND) * 1000;
       const tick = (now: number): void => {
-        const p = Math.min(1, (now - start) / DURATION);
+        const p = Math.min(
+          1,
+          Math.max(0, (now - start - ENTRANCE_DWELL_MS) / DURATION),
+        );
         const eased = 1 - 2 ** (-9 * p);
         lightT = from + (REST_LIGHT_T - from) * eased;
         draw();

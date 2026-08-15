@@ -5,6 +5,10 @@
  * moment the published time names. The readout shows the resulting local
  * clock time (from the almanac's crossing, never client astronomy) plus the
  * relative offset.
+ *
+ * The track's lower end belongs to the morning, not to the rail: the scene
+ * derives how far back this date can go before the sky stops changing, and
+ * hands it over with the crossing (R7, KTD8).
  */
 
 import { LIGHT_T_MAX, LIGHT_T_MIN, REST_LIGHT_T } from "./scene.ts";
@@ -17,6 +21,12 @@ export interface LightRailContext {
   /** The selected morning's published crossing instant, or null. */
   crossingUtc: string | null;
   timeZone: string;
+  /**
+   * How far back this morning reaches, minutes relative to the crossing
+   * (R7, KTD8). The scene derives it from the sun's own path, so the rail's
+   * lower bound is real darkness on THIS date rather than a fixed constant.
+   */
+  lightTMin: number;
 }
 
 export interface LightRailOptions {
@@ -58,7 +68,6 @@ export function createLightRail(options: LightRailOptions): LightRail {
   const slider = document.createElement("input");
   slider.type = "range";
   slider.id = sliderId;
-  slider.min = String(LIGHT_T_MIN);
   slider.max = String(LIGHT_T_MAX);
   slider.step = "1";
   slider.className = "light-slider";
@@ -70,11 +79,19 @@ export function createLightRail(options: LightRailOptions): LightRail {
 
   element.append(label, track, readout);
 
-  let context: LightRailContext = { crossingUtc: null, timeZone: "UTC" };
+  let context: LightRailContext = {
+    crossingUtc: null,
+    timeZone: "UTC",
+    lightTMin: LIGHT_T_MIN,
+  };
   let current = REST_LIGHT_T;
 
   const render = (): void => {
-    const t = Math.round(current);
+    const floor = context.lightTMin;
+    // A morning that reaches less far back than the last one cannot leave the
+    // thumb outside its own track.
+    const t = Math.max(floor, Math.min(LIGHT_T_MAX, Math.round(current)));
+    slider.min = String(floor);
     slider.value = String(t);
     const rel =
       t === 0 ? "first light" : t < 0 ? `${-t} min before` : `${t} min after`;
@@ -91,7 +108,7 @@ export function createLightRail(options: LightRailOptions): LightRail {
     );
     slider.style.setProperty(
       "--p",
-      `${(((t - LIGHT_T_MIN) / (LIGHT_T_MAX - LIGHT_T_MIN)) * 100).toFixed(1)}%`,
+      `${(((t - floor) / (LIGHT_T_MAX - floor)) * 100).toFixed(1)}%`,
     );
   };
 

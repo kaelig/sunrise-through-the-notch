@@ -250,7 +250,7 @@ Lines carry the form language. Every rule is 1px in `--rule`; the meters are 2px
 
 Two `input[type="range"]` controls, MORNING and LIGHT, are the flagship interaction. Each is a three-column row — uppercase label, 44px track, right-aligned tabular readout (min 12ch) — collapsing under 900px to label-and-readout above a full-width track.
 
-- **Track:** 1px. The morning rail's track is transparent so the window ticks read through it; the light rail fills its elapsed portion with amber at 60% up to a `--p` percentage the rail writes itself.
+- **Track:** 1px. The morning rail's track is transparent so the window ticks read through it; the light rail fills its elapsed portion with amber at 60% up to a `--p` percentage the rail writes itself. The light rail's lower bound is the selected morning's own reachable darkness — the scene derives it per date and hands it over with the crossing, so `min` and the fill fraction both move when the date does; the upper bound is a fixed +15.
 - **Thumb:** a 15px amber circle with the thumb glow. Both `::-webkit-slider-thumb` and `::-moz-range-thumb` are specified.
 - **Ticks:** the ten computed alignment windows draw as amber 55% blocks on a 1px `--ink-land` 34% baseline, inset 9px so they align to the thumb's travel.
 - **Focus:** 2px amber ring inset 6px with a 6px radius, so the ring hugs the track rather than the 44px hit area.
@@ -283,14 +283,16 @@ The one surface with boxes. Each candidate is a hairline-bordered block (1px `--
 
 ### The Scene (signature)
 
-A full-viewport SVG over three fixed gradient layers, drawn from the site's own horizon profile: a deterministic 260-star field whose opacity fades out between −11° and −3.5° sun altitude; the sun's rise path as a hairline, dashed where it is clipped behind the terrain; the sun disc on a three-stop radial gradient (`#fff3d8` → `#ffc06a` → `#ff9a3c`); the terrain path filled with the same colour as the instrument's background; a blurred haze band behind the ridge; and a two-pass rim light (7px blurred at 60% opacity, 1.4px sharp at 50%) whose gradient is re-anchored on the sun's x position every frame so only the stretch of ridge the sun is behind lights up. Vertical relief is exaggerated 1.6× and the colophon says so in words.
+A full-viewport SVG over three fixed gradient layers, drawn from the site's own horizon profile: a deterministic 260-star field whose opacity fades out between −11° and −3.5° sun altitude, about a quarter of it twinkling and a shooting star crossing it every 8–20 seconds; the sun's rise path as a hairline, dashed where it is clipped behind the terrain; the sun disc on a three-stop radial gradient (`#fff3d8` → `#ffc06a` → `#ff9a3c`); the terrain path filled with the same colour as the instrument's background; a blurred haze band behind the ridge; and a two-pass rim light (7px blurred at 60% opacity, 1.4px sharp at 50%) whose gradient is re-anchored on the sun's x position every frame so only the stretch of ridge the sun is behind lights up. Vertical relief is exaggerated 1.6× and the colophon says so in words.
 
-**Motion.** All of the motion in this system lives in the scene; the stylesheet declares no transitions at all. Two behaviours:
+**Motion.** All of the motion in this system lives in the scene; the stylesheet declares no transitions on the interface chrome. Four behaviours:
 
-- **The light comes up** — the one authored moment. On boot the light rail starts at −44 minutes and eases to its rest position (+2 minutes past the published crossing) over 2700ms on an exponential-out curve (`1 − 2^(−9p)`), taking the sky, the blooms, the stars, the rim and the rail readout with it.
+- **The light comes up** — the one authored moment. On boot the light starts at the morning's own floor (the offset where the sun has sunk to −11°, about −75 minutes on a window peak), holds there for 900ms so the stars are something the visitor sees rather than something they miss, then eases to its rest position (+2 minutes past the published crossing) on an exponential-out curve (`1 − 2^(−9p)`), taking the sky, the blooms, the stars, the rim and the rail readout with it. The rise is timed from the floor at a fixed 16.7 minutes of light per second — about 4600ms from −75 — so a deeper morning takes longer rather than sweeping faster.
 - **The breathing frame** — the view always holds both the notch and the sun, so the azimuth span and centre chase their targets at 0.28 per frame, zooming to a telephoto V on alignment mornings and pulling wide when the sun rises far north of the notch.
+- **The twinkle** — a seeded quarter of the star field breathes on its own 3–7s cycle, each star starting mid-breath so the field is never in unison. The animation rides a wrapping `<g>` per star, because the seeded depth is a presentation attribute that any author rule animating `opacity` would beat and flatten.
+- **The shooting stars** — one streak every 8–20 seconds, scheduled by `setTimeout` and never by a standing rAF loop, drawn in the field's own ink inside the same group so it fades with the dawn. The scheduler suspends while the tab is hidden and while the scene is ambient-paused, and any streak in flight is removed on the spot.
 
-Under `prefers-reduced-motion: reduce` the entrance is skipped entirely (the scene renders at rest), the frame ease jumps to 1 (instant), and a global rule clamps every transition and animation to 0.01ms.
+Under `prefers-reduced-motion: reduce` the entrance is skipped entirely (the scene renders at rest and does not dwell), the frame ease jumps to 1 (instant), the cloud drift and the twinkle are switched off with an explicit `animation: none`, no streak is ever scheduled, and a global rule clamps every remaining transition and animation to 0.01ms.
 
 ### Named Rules
 
@@ -311,7 +313,7 @@ Under `prefers-reduced-motion: reduce` the entrance is skipped entirely (the sce
 - **Do** state `opsz` (and `SOFT`, outside numerals) on every Fraunces declaration.
 - **Do** use `font-variant-numeric: tabular-nums` on anything that changes while scrubbing.
 - **Do** build controls on native elements, at 44px minimum, with the amber focus ring.
-- **Do** gate any new motion on `prefers-reduced-motion` the way the scene's entrance and frame ease are.
+- **Do** gate any new motion on `prefers-reduced-motion` the way the scene's entrance and frame ease are — and switch looping animations off with an explicit `animation: none`, never by leaning on the global 0.01ms clamp, which turns an infinite animation into a strobe.
 - **Do** render an uncomputed figure as the visible placeholder mark rather than a number.
 
 ### Don't:

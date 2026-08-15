@@ -290,11 +290,51 @@ a:hover {
   display: block;
   pointer-events: none;
 }
+/* ------------------------------------------------------------------ */
+/* The night sky (R6, R8). One ink for the whole field: a shooting star */
+/* is a star that moved, so it is drawn in the same colour, inside the  */
+/* same group, and fades out with the dawn on the same --star-op.       */
+/*                                                                      */
+/* The twinkle animates a per-star WRAPPING GROUP, never the circle:    */
+/* the seeded opacity is a presentation attribute, and an author rule   */
+/* animating opacity would beat it and flatten 260 stars to one depth.  */
+/* Group × circle keeps the depth and adds the breath.                  */
+/* ------------------------------------------------------------------ */
 .stars {
   opacity: var(--star-op);
+  --star-ink: #dfe6ff;
 }
 .star {
-  fill: #dfe6ff;
+  fill: var(--star-ink);
+}
+.star-tw {
+  animation: star-twinkle var(--tw-dur) var(--tw-delay) ease-in-out infinite;
+}
+@keyframes star-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+.shooting-star {
+  stroke: var(--star-ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  fill: none;
+}
+
+/* KTD5, R8: switched off, not sped up — the global 0.01ms clamp below
+   turns an infinite animation into a strobe. */
+.stars--static .star-tw {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .star-tw {
+    animation: none;
+  }
 }
 .scene .sun-track {
   stroke: #e8d7c0;

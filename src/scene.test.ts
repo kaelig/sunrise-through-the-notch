@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * U3 scene-weather tests (plan scenarios 1–5).
+ * U3 scene-weather tests (plan scenarios 1–5) and U4 sky-motion tests
+ * (scenarios 1–4, 6).
  *
  * The scene has to paint the forecast without ever inventing it: no live
  * outlook means no weather visuals at all and a painted sky bit-for-bit
@@ -10,7 +11,15 @@
  * KTD9) — and it must arrive without motion sickness: static under reduced
  * motion (R8), and held back until the entrance has finished so nothing fades
  * in over the authored moment (R10).
+ *
+ * U4 adds the night the entrance opens from: a per-date rail floor deep
+ * enough to saturate the stars and shallow enough to stay inside the painted
+ * palette (R7, KTD8), a twinkle that never flattens the field's seeded depth,
+ * and shooting stars that are scheduled — never a persistent rAF — and stop
+ * dead under reduced motion, a hidden tab, or an ambient pause (R6, R8, R10).
  */
+
+import { readFileSync } from "node:fs";
 
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -18,7 +27,13 @@ import type { Almanac } from "./lib/almanac.ts";
 import type { ObserverLocation } from "./lib/astronomy.ts";
 import type { HorizonProfile } from "./lib/horizon.ts";
 import type { CloudSample, MorningOutlook } from "./lib/weather.ts";
-import { LIGHT_T_MAX, LIGHT_T_MIN, createScene, type SceneView } from "./scene.ts";
+import {
+  LIGHT_T_MAX,
+  LIGHT_T_MIN,
+  REST_LIGHT_T,
+  createScene,
+  type SceneView,
+} from "./scene.ts";
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                            */
@@ -314,5 +329,238 @@ describe("tints from the live stops (KTD4)", () => {
     // Coverage is the forecast's, not the light's: same puffs, same alpha.
     expect(litPuffs(scene)).toBe(night.puffs);
     expect(prop("--cloud-low-op")).toBe(night.op);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* U4 scenario 1: the rail reaches real darkness (R7, KTD8)            */
+/* ------------------------------------------------------------------ */
+
+describe("reachable darkness (R7, KTD8)", () => {
+  it("derives a floor that saturates the stars inside the painted palette", () => {
+    const scene = makeScene();
+    const bounds = scene.getLightBounds();
+    expect(bounds.max).toBe(LIGHT_T_MAX);
+    // Deeper than the old fixed bound, and derived rather than authored.
+    expect(bounds.min).toBeLessThan(LIGHT_T_MIN);
+
+    scene.setLightT(bounds.min);
+    scene.draw();
+    // R7, both halves: dark enough for the stars to be fully out, never below
+    // the palette's lowest keyframe, where every frame would render alike.
+    expect(scene.getSunAltitude()).toBeLessThanOrEqual(-11);
+    expect(scene.getSunAltitude()).toBeGreaterThanOrEqual(-12);
+    expect(num("--star-op")).toBeGreaterThanOrEqual(0.95);
+  });
+
+  it("clamps the light to the derived floor", () => {
+    const scene = makeScene();
+    const { min } = scene.getLightBounds();
+    scene.setLightT(min - 40);
+    expect(scene.getLightT()).toBe(min);
+  });
+
+  it("still agrees with the published crossing at t = 0 (KTD5)", () => {
+    const scene = makeScene();
+    scene.setLightT(0);
+    scene.draw();
+    // The fixture's crossing azimuth is 90; the anchor is the ridge line
+    // there minus the sun's semidiameter, whatever the real sun was doing.
+    const { spanDeg, centerAz } = scene.getView();
+    const expectedX = (90 - (centerAz - spanDeg / 2)) * (1280 / spanDeg);
+    const cx = Number(scene.svg.querySelector("circle.sun-disc")!.getAttribute("cx"));
+    expect(Math.abs(cx - expectedX)).toBeLessThan(1);
+    expect(scene.getSunAltitude()).toBeCloseTo(0.5 - 0.267, 6);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* U4 scenario 6: the entrance dwells in the dark before it rises      */
+/* ------------------------------------------------------------------ */
+
+describe("the entrance opens from the dark (R7)", () => {
+  it("holds at the floor long enough for the stars to register", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback): number => {
+      frames.push(cb);
+      return frames.length;
+    });
+    try {
+      const scene = makeScene();
+      const floor = scene.getLightBounds().min;
+      const start = performance.now();
+      scene.boot(() => undefined);
+
+      for (const at of [16, 500, 850]) {
+        frames.shift()?.(start + at);
+        expect(scene.getLightT()).toBe(floor);
+        expect(num("--star-op")).toBeGreaterThanOrEqual(0.8);
+      }
+
+      frames.shift()?.(start + 2000);
+      expect(scene.getLightT()).toBeGreaterThan(floor);
+
+      for (let guard = 0; frames.length > 0 && guard < 40; guard += 1) {
+        frames.shift()?.(start + 60_000);
+      }
+      expect(scene.getLightT()).toBe(REST_LIGHT_T);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("renders at rest with no dwell under reduced motion (R8)", () => {
+    const scene = makeScene(true);
+    scene.boot(() => undefined);
+    expect(scene.getLightT()).toBe(REST_LIGHT_T);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* U4 scenario 4: twinkle keeps the field's seeded depth (R6)          */
+/* ------------------------------------------------------------------ */
+
+describe("twinkle (R6, R8)", () => {
+  const twinklers = (scene: SceneView): SVGGElement[] => [
+    ...scene.svg.querySelectorAll<SVGGElement>("g.star-tw"),
+  ];
+
+  it("animates a seeded subset without flattening the field's depth", () => {
+    const scene = makeScene();
+    expect(scene.svg.querySelectorAll("circle.star").length).toBe(260);
+
+    const groups = twinklers(scene);
+    expect(groups.length).toBeGreaterThan(30);
+    expect(groups.length).toBeLessThan(120);
+
+    // The seeded opacity stays on the circle; the group carries the motion,
+    // so a twinkling star is still as near or as far as the seed made it.
+    const seeded = groups.map((group) =>
+      group.querySelector("circle.star")!.getAttribute("opacity"),
+    );
+    expect(seeded.every((o) => Number(o) > 0)).toBe(true);
+    expect(new Set(seeded).size).toBeGreaterThan(10);
+
+    scene.setLightT(-30);
+    scene.draw();
+    expect(
+      groups.map((g) => g.querySelector("circle.star")!.getAttribute("opacity")),
+    ).toEqual(seeded);
+
+    // Per-star timing, also from the seed: no two stars breathe together.
+    const timings = groups.map(
+      (g) =>
+        `${g.style.getPropertyValue("--tw-dur")}/${g.style.getPropertyValue("--tw-delay")}`,
+    );
+    expect(new Set(timings).size).toBeGreaterThan(10);
+  });
+
+  it("marks the field static under reduced motion", () => {
+    expect(makeScene(true).svg.querySelector(".stars")!.classList.contains("stars--static")).toBe(true);
+    expect(makeScene(false).svg.querySelector(".stars")!.classList.contains("stars--static")).toBe(false);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* U4 scenarios 2–3: shooting stars are scheduled, never persistent    */
+/* ------------------------------------------------------------------ */
+
+/* The DOM environment's import.meta.url is not a file URL; the stylesheet is
+   read from the project root, which is where the test runner starts. */
+const css = readFileSync(`${process.cwd()}/src/styles.css`, "utf8");
+
+function setHidden(hidden: boolean): void {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => (hidden ? "hidden" : "visible"),
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+const streaks = (scene: SceneView): number =>
+  scene.svg.querySelectorAll(".shooting-star").length;
+
+describe("shooting stars (R6, R8, R10)", () => {
+  it("draws the streak in the star field's own ink", () => {
+    expect([...css.matchAll(/--star-ink:/g)].length).toBe(1);
+    expect(css).toMatch(/\.star\s*\{[^}]*fill:\s*var\(--star-ink\)/);
+    expect(css).toMatch(/\.shooting-star\s*\{[^}]*stroke:\s*var\(--star-ink\)/);
+  });
+
+  it("never schedules one under reduced motion (R8)", () => {
+    vi.useFakeTimers();
+    try {
+      const scene = makeScene(true);
+      vi.advanceTimersByTime(300_000);
+      expect(streaks(scene)).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("spawns one, cleans it up, and never leaves a persistent frame loop", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      const scene = makeScene();
+      expect(streaks(scene)).toBe(0);
+      vi.advanceTimersByTime(14_000);
+      expect(streaks(scene)).toBe(1);
+      // Paused animations never fire animationend; the node still goes.
+      vi.advanceTimersByTime(4000);
+      expect(streaks(scene)).toBe(0);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
+  it("suspends while the tab is hidden and resumes when it comes back (R10)", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      const scene = makeScene();
+      vi.advanceTimersByTime(14_000);
+      expect(streaks(scene)).toBe(1);
+
+      setHidden(true);
+      expect(streaks(scene)).toBe(0);
+      vi.advanceTimersByTime(300_000);
+      expect(streaks(scene)).toBe(0);
+
+      setHidden(false);
+      vi.advanceTimersByTime(14_000);
+      expect(streaks(scene)).toBe(1);
+    } finally {
+      setHidden(false);
+      Reflect.deleteProperty(document, "visibilityState");
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops for an ambient pause and starts again when it lifts (U5 hook)", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      const scene = makeScene();
+      vi.advanceTimersByTime(14_000);
+      expect(streaks(scene)).toBe(1);
+
+      scene.setAmbientPaused(true);
+      expect(streaks(scene)).toBe(0);
+      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(true);
+      expect(scene.svg.querySelector(".stars")!.classList.contains("stars--static")).toBe(true);
+      vi.advanceTimersByTime(300_000);
+      expect(streaks(scene)).toBe(0);
+
+      scene.setAmbientPaused(false);
+      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(false);
+      vi.advanceTimersByTime(14_000);
+      expect(streaks(scene)).toBe(1);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
   });
 });

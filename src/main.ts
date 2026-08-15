@@ -157,6 +157,9 @@ export function mountApp(root: HTMLElement): void {
     lightRail.setContext({
       crossingUtc: day?.crossingUtc ?? null,
       timeZone: almanac.timeZone,
+      // How far back THIS morning reaches (R7): the scene derived it from the
+      // sun's own path when it took the date, above.
+      lightTMin: scene.getLightBounds().min,
     });
   };
 
