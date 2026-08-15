@@ -29,6 +29,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import realAlmanacJson from "../data/almanac.json";
+import horizonJson from "../data/horizon.json";
 import type { Almanac } from "./lib/almanac.ts";
 import type { ObserverLocation } from "./lib/astronomy.ts";
 import type { HorizonProfile } from "./lib/horizon.ts";
@@ -85,6 +87,31 @@ const almanac: Almanac = {
     },
   ],
 };
+
+/**
+ * The same site with a second morning half a year off. In June the sun sinks
+ * far more slowly, so that morning reaches much further back than September's
+ * — which is what makes it a floor a date change can pull out from under a
+ * sweep already in flight.
+ */
+const twoMorningAlmanac: Almanac = {
+  ...almanac,
+  startDate: "2026-06-21",
+  endDate: "2026-09-23",
+  days: [
+    {
+      date: "2026-06-21",
+      crossingUtc: "2026-06-21T12:15:00.000Z",
+      crossingAzimuthDeg: 90,
+      score: 40,
+      windowId: null,
+    },
+    ...almanac.days,
+  ],
+};
+
+/** The shipped almanac, for the seasonal floor sweep at the end of the file. */
+const realAlmanac = realAlmanacJson as unknown as Almanac;
 
 const observer: ObserverLocation = {
   latitude: 47.70765,
@@ -233,6 +260,23 @@ describe("no forecast (R3, KTD7)", () => {
       expect(litPuffs(scene)).toBe(0);
       expect(paintedSky(scene)).toEqual(before);
     }
+  });
+
+  it("takes the drift off the bands there is no forecast to move", () => {
+    const scene = makeScene();
+    const clouds = cloudsRoot(scene);
+    // Empty decks: nothing is drawn, so nothing may keep an infinite
+    // transform animation (and its compositor layer) alive behind it.
+    expect(clouds.classList.contains("clouds--live")).toBe(false);
+    expect(css).toMatch(
+      /\.clouds:not\(\.clouds--live\)\s+\.cloud-drift\s*\{[^}]*animation:\s*none/,
+    );
+
+    scene.setWeather(outlookOf(OVERCAST));
+    expect(clouds.classList.contains("clouds--live")).toBe(true);
+
+    scene.setWeather(null);
+    expect(clouds.classList.contains("clouds--live")).toBe(false);
   });
 });
 
@@ -454,6 +498,45 @@ describe("the entrance opens from the dark (R7)", () => {
     scene.boot(() => undefined);
     expect(scene.getLightT()).toBe(REST_LIGHT_T);
   });
+
+  it("keeps the sweep inside a floor the date changed under it (R7)", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback): number => {
+      frames.push(cb);
+      return frames.length;
+    });
+    /** Runs every frame queued so far; anything re-queued waits its turn. */
+    const runFrames = (at: number): void => {
+      for (const frame of frames.splice(0, frames.length)) frame(at);
+    };
+    try {
+      const scene = createScene({
+        profile,
+        almanac: twoMorningAlmanac,
+        observer,
+        matchMedia: () => ({ matches: false }),
+        viewport: () => ({ width: 1280, height: 800 }),
+      });
+      const deep = scene.getLightBounds().min;
+      const start = performance.now();
+      scene.boot(() => undefined);
+      runFrames(start + 16);
+      expect(scene.getLightT()).toBe(deep);
+
+      // The visitor picks a shallower morning while the light is still coming
+      // up. The sweep was launched from June's floor; it may not carry the
+      // light back below September's.
+      scene.setDate("2026-09-23");
+      const shallow = scene.getLightBounds().min;
+      expect(shallow).toBeGreaterThan(deep);
+
+      runFrames(start + 1000);
+      expect(scene.getLightT()).toBeGreaterThanOrEqual(shallow);
+      expect(scene.getLightT()).toBeGreaterThanOrEqual(scene.getLightBounds().min);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -469,11 +552,12 @@ describe("twinkle (R6, R8)", () => {
     const scene = makeScene();
     expect(scene.svg.querySelectorAll("circle.star").length).toBe(STAR_FIELD.total);
 
-    // Still about a quarter of the field, margins and all: the visible sky
-    // has to breathe the same however far the light has turned it.
+    // A quarter of what the FRAME holds, not a quarter of the seeded stream:
+    // the margin outnumbers the visible field, so the budget is an absolute
+    // count of animated groups (~65) rather than a share of 1356.
     const groups = twinklers(scene);
-    expect(groups.length / STAR_FIELD.total).toBeGreaterThan(0.15);
-    expect(groups.length / STAR_FIELD.total).toBeLessThan(0.35);
+    expect(groups.length).toBeGreaterThan(40);
+    expect(groups.length).toBeLessThan(100);
 
     // The seeded opacity stays on the circle; the group carries the motion,
     // so a twinkling star is still as near or as far as the seed made it.
@@ -538,6 +622,18 @@ function setHidden(hidden: boolean): void {
 const streaks = (scene: SceneView): number =>
   scene.svg.querySelectorAll(".shooting-star").length;
 
+/**
+ * Puts the scene where the stars actually are. A streak is only ever fired
+ * into a field with light left in it, and the field's opacity is written by
+ * `draw` — so a test that never draws is testing the un-drawn default rather
+ * than the spawn gate.
+ */
+function lit(scene: SceneView): SceneView {
+  scene.setLightT(scene.getLightBounds().min);
+  scene.draw();
+  return scene;
+}
+
 describe("shooting stars (R6, R8, R10)", () => {
   it("draws the streak in the star field's own ink", () => {
     expect([...css.matchAll(/--star-ink:/g)].length).toBe(1);
@@ -560,7 +656,7 @@ describe("shooting stars (R6, R8, R10)", () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0.5);
     try {
-      const scene = makeScene();
+      const scene = lit(makeScene());
       expect(streaks(scene)).toBe(0);
       vi.advanceTimersByTime(14_000);
       expect(streaks(scene)).toBe(1);
@@ -573,11 +669,28 @@ describe("shooting stars (R6, R8, R10)", () => {
     }
   });
 
-  it("suspends while the tab is hidden and resumes when it comes back (R10)", () => {
+  it("fires none into a field the dawn has already faded out", () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0.5);
     try {
       const scene = makeScene();
+      // At rest the light stands past the crossing: the field's opacity is
+      // zero, so a streak would be one invisible node after another.
+      scene.draw();
+      expect(num("--star-op")).toBe(0);
+      vi.advanceTimersByTime(300_000);
+      expect(streaks(scene)).toBe(0);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
+  it("suspends while the tab is hidden and resumes when it comes back (R10)", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      const scene = lit(makeScene());
       vi.advanceTimersByTime(14_000);
       expect(streaks(scene)).toBe(1);
 
@@ -601,19 +714,22 @@ describe("shooting stars (R6, R8, R10)", () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0.5);
     try {
-      const scene = makeScene();
+      const scene = lit(makeScene());
       vi.advanceTimersByTime(14_000);
       expect(streaks(scene)).toBe(1);
 
       scene.setAmbientPaused(true);
       expect(streaks(scene)).toBe(0);
-      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(true);
-      expect(scene.svg.querySelector(".stars")!.classList.contains("stars--static")).toBe(true);
+      // A pause HOLDS the drift and the breath where they stand; only the
+      // reduced-motion preference switches the animations off outright.
+      expect(cloudsRoot(scene).classList.contains("clouds--paused")).toBe(true);
+      expect(scene.svg.querySelector(".stars")!.classList.contains("stars--paused")).toBe(true);
+      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(false);
       vi.advanceTimersByTime(300_000);
       expect(streaks(scene)).toBe(0);
 
       scene.setAmbientPaused(false);
-      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(false);
+      expect(cloudsRoot(scene).classList.contains("clouds--paused")).toBe(false);
       vi.advanceTimersByTime(14_000);
       expect(streaks(scene)).toBe(1);
     } finally {
@@ -670,13 +786,15 @@ describe("live reduced motion (R8)", () => {
       motion.set(true);
       motion.set(false);
       expect(scene.reducedMotion).toBe(false);
-      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(true);
+      // Back to the toggle's kind of stillness, not the preference's.
+      expect(cloudsRoot(scene).classList.contains("clouds--paused")).toBe(true);
+      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(false);
       vi.advanceTimersByTime(300_000);
       expect(streaks(scene)).toBe(0);
 
       // Lifting the pause is what starts it again.
       scene.setAmbientPaused(false);
-      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(false);
+      expect(cloudsRoot(scene).classList.contains("clouds--paused")).toBe(false);
       vi.advanceTimersByTime(14_000);
       expect(streaks(scene)).toBe(1);
     } finally {
@@ -943,5 +1061,50 @@ describe("quiet twinkle (R6)", () => {
     expect(cycles.length).toBeGreaterThan(0);
     expect(Math.min(...cycles)).toBeGreaterThanOrEqual(4);
     expect(Math.max(...cycles)).toBeLessThanOrEqual(8);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* R7, KTD8: the floor holds on every kind of morning, not one fixture */
+/* ------------------------------------------------------------------ */
+
+/* The fixture morning above is a single equinox date on a toy ridge. The
+   floor search is a walk over real altitudes, and the sun's descent rate
+   changes by a factor of two across the year — so the promise the rail's
+   lower end makes ("as dark as this morning gets, and still inside the
+   painted palette") has to be checked against the shipped almanac and the
+   shipped horizon, right across the seasons. */
+
+describe("the rail's floor across the year (R7, KTD8)", () => {
+  it("lands in the painted band with the stars fully out, on every season", () => {
+    const scene = createScene({
+      profile: horizonJson as unknown as HorizonProfile,
+      almanac: realAlmanac,
+      observer,
+      matchMedia: () => ({ matches: true }),
+      viewport: () => ({ width: 1280, height: 800 }),
+    });
+
+    const dates = [
+      // Both solstices and both equinoxes: the extremes of the sun's rate.
+      "2026-03-20",
+      "2026-06-21",
+      "2026-09-22",
+      "2026-12-21",
+      // And every morning the site actually recommends.
+      ...realAlmanac.windows.map((window) => window.peakDate),
+    ];
+
+    for (const date of dates) {
+      scene.setDate(date);
+      scene.setLightT(scene.getLightBounds().min);
+      scene.draw();
+      // Dark enough to saturate the field, shallow enough that the palette
+      // still has a colour for it — a minute further back paints the same
+      // frame as every minute after it.
+      expect(scene.getSunAltitude(), date).toBeGreaterThanOrEqual(-12);
+      expect(scene.getSunAltitude(), date).toBeLessThanOrEqual(-11);
+      expect(num("--star-op"), date).toBeGreaterThanOrEqual(0.95);
+    }
   });
 });

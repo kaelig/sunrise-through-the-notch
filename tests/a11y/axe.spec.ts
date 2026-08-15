@@ -264,23 +264,28 @@ test("every ambient motion is pausable, and reduced motion goes live (R8)", asyn
   const pause = page.locator(".scrub-pause");
   const staticClouds = page.locator(".clouds.clouds--static");
   const staticStars = page.locator("g.stars.stars--static");
+  // The toggle pauses; only the preference switches the animations off.
+  const pausedClouds = page.locator(".clouds.clouds--paused");
+  const pausedStars = page.locator("g.stars.stars--paused");
 
   await expect(pause).toBeVisible();
   await expect(pause).toHaveAttribute("aria-pressed", "false");
   await expect(staticClouds).toHaveCount(0);
+  await expect(pausedClouds).toHaveCount(0);
 
   // WCAG 2.2.2: one in-page control stops the drift, the twinkle and the
   // shooting stars together, without renaming itself as it goes.
   await pause.click();
   await expect(pause).toHaveAttribute("aria-pressed", "true");
   await expect(pause).toHaveAccessibleName("Pause the sky");
-  await expect(staticClouds).toHaveCount(1);
-  await expect(staticStars).toHaveCount(1);
+  await expect(pausedClouds).toHaveCount(1);
+  await expect(pausedStars).toHaveCount(1);
   await expect(page.locator(".shooting-star")).toHaveCount(0);
 
   await pause.click();
   await expect(pause).toHaveAttribute("aria-pressed", "false");
-  await expect(staticClouds).toHaveCount(0);
+  await expect(pausedClouds).toHaveCount(0);
+  await expect(pausedStars).toHaveCount(0);
 
   // No reload: switching the OS preference on stills the sky and takes the
   // control off the page, because by then there is nothing left to pause.

@@ -148,7 +148,11 @@ function isVerdictPayload(value: unknown): value is VerdictPayload {
       candidate["state"] === "no-window") &&
     typeof candidate["headline"] === "string" &&
     typeof candidate["caveat"] === "string" &&
-    Array.isArray(candidate["mornings"])
+    Array.isArray(candidate["mornings"]) &&
+    // Optional, but if it is there it has to be a list: the panel iterates it,
+    // and a string would iterate as characters rather than fail.
+    (candidate["horizonDays"] === undefined ||
+      Array.isArray(candidate["horizonDays"]))
   );
 }
 

@@ -104,6 +104,41 @@ describe("entry wiring (U6)", () => {
     expect(cloudLowOp()).toBe(0);
   });
 
+  it("keeps the light rail on the position the scene actually holds (R7)", async () => {
+    const { mountApp } = await import("./main.ts");
+    globalThis.fetch = rejectedFetch;
+    const root = document.createElement("main");
+    document.body.replaceChildren(root);
+    mountApp(root);
+    await settle();
+
+    const picker = document.querySelector<HTMLInputElement>(".scrub-picker")!;
+    const light = document.querySelector<HTMLInputElement>(".light-slider")!;
+    const pick = (date: string): void => {
+      picker.value = date;
+      picker.dispatchEvent(new Event("change"));
+    };
+
+    // A June morning reaches far back; a September one does not.
+    pick("2026-06-21");
+    const deep = Number(light.min);
+    light.value = light.min;
+    light.dispatchEvent(new Event("input"));
+    expect(Number(light.value)).toBe(deep);
+
+    // The scene clamps the light up to the shallower morning's floor…
+    pick("2026-09-22");
+    const shallow = Number(light.min);
+    expect(shallow).toBeGreaterThan(deep);
+    expect(Number(light.value)).toBe(shallow);
+
+    // …and going back does not un-clamp it. The rail has to show the minute
+    // the sky is painting, not the one it was last dragged to.
+    pick("2026-06-21");
+    expect(Number(light.min)).toBe(deep);
+    expect(Number(light.value)).toBe(shallow);
+  });
+
   it("re-applies the scrubbed date once the payload lands, so clouds appear on first load (R1, R4)", async () => {
     const { mountApp } = await import("./main.ts");
     globalThis.fetch = okFetch(payloadFor(expectedInitialDate()));

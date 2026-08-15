@@ -258,7 +258,7 @@ interface Star {
   r: number;
   /** Seeded opacity: the field's depth, and the twinkle's ceiling. */
   o: number;
-  /** Whether this one breathes (R6) — about a quarter of the field. */
+  /** Whether this one breathes (R6) — about a quarter of the VISIBLE field. */
   twinkle: boolean;
   /** Seconds per breath, and where in that breath the star starts. */
   period: number;
@@ -273,7 +273,11 @@ function starField(): Star[] {
   // whether it twinkles.
   const star = (x: number, y: number): Star => {
     const seeded = { x, y, r: 0.35 + rnd() ** 2.4 * 1.15, o: 0.2 + rnd() * 0.8 };
-    const twinkle = rnd() < 0.25;
+    // A quarter of what the frame HOLDS, not a quarter of what the stream
+    // seeds: the margin outnumbers the visible field four to one, so an
+    // undivided quarter would hand the compositor ~339 animated groups to
+    // keep alive for a sky that only ever shows a fraction of them.
+    const twinkle = rnd() < 0.25 * (FIELD_STARS / (FIELD_STARS + MARGIN_STARS));
     const period = 4 + rnd() * 4;
     // A negative delay starts each star mid-breath: the field is already
     // alive on the first frame instead of pulsing in unison from it.
@@ -615,6 +619,10 @@ export function createScene(options: SceneOptions): SceneView {
    */
   function applyCloudCoverage(): void {
     const cover = weather ? cloudCoverage(weather) : null;
+    // No forecast means no puffs to move: without this the empty decks keep
+    // an infinite transform animation (and its will-change layer) alive on
+    // the astronomy-only view, where nothing is drawn to see it.
+    clouds.classList.toggle("clouds--live", weather !== null);
     for (const deck of cloudDecks) {
       const visible = cover ? visiblePuffCount(cover[deck.id], deck.total) : 0;
       deck.puffs.forEach((puff, index) => {
@@ -981,11 +989,18 @@ export function createScene(options: SceneOptions): SceneView {
   const ambientRuns = (): boolean =>
     !reducedMotion && !ambientPaused && !pageHidden();
 
-  /** R8: switched off, not sped up — the reduced-motion clamp strobes. */
+  /**
+   * Two different kinds of stillness, and they are not interchangeable.
+   * Reduced motion means the animation must not exist (R8: switched off, not
+   * sped up — the global clamp would strobe it). A pause means the visitor
+   * asked the sky to hold still, so the breath and the drift PAUSE where they
+   * stand and resume from there rather than restarting from keyframe zero.
+   */
   function applyStillness(): void {
-    const still = reducedMotion || ambientPaused;
-    clouds.classList.toggle("clouds--static", still);
-    stars.classList.toggle("stars--static", still);
+    clouds.classList.toggle("clouds--static", reducedMotion);
+    stars.classList.toggle("stars--static", reducedMotion);
+    clouds.classList.toggle("clouds--paused", ambientPaused);
+    stars.classList.toggle("stars--paused", ambientPaused);
   }
 
   function clearStreak(): void {
@@ -1220,7 +1235,9 @@ export function createScene(options: SceneOptions): SceneView {
           Math.max(0, (now - start - ENTRANCE_DWELL_MS) / DURATION),
         );
         const eased = 1 - 2 ** (-9 * p);
-        lightT = from + (REST_LIGHT_T - from) * eased;
+        // The date can change mid-entrance onto a morning that reaches less
+        // far back; the sweep has to land inside the new floor, not below it.
+        lightT = clampLightT(from + (REST_LIGHT_T - from) * eased, lightFloor);
         draw();
         onFrame();
         if (p < 1) requestAnimationFrame(tick);

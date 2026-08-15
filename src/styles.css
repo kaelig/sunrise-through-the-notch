@@ -283,6 +283,17 @@ a:hover {
     animation: none;
   }
 }
+/* A pause is not the same as a preference: the visitor asked the sky to hold
+   still, so the drift stops where it stands and carries on from there. */
+.clouds--paused .cloud-drift {
+  animation-play-state: paused;
+}
+/* And with no live forecast there are no puffs on the band at all: nothing
+   to move, so nothing runs and nothing holds a compositor layer. */
+.clouds:not(.clouds--live) .cloud-drift {
+  animation: none;
+  will-change: auto;
+}
 
 .scene {
   position: fixed;
@@ -346,6 +357,11 @@ a:hover {
   .star-tw {
     animation: none;
   }
+}
+/* A pause holds the breath where it is; lifting it resumes mid-breath rather
+   than snapping the whole field back to the top of its cycle in unison. */
+.stars--paused .star-tw {
+  animation-play-state: paused;
 }
 .scene .sun-track {
   stroke: #e8d7c0;

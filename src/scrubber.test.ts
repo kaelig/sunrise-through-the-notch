@@ -308,10 +308,20 @@ function mountPausable(query: SceneMediaQuery): {
   return { scene, pause };
 }
 
+/* The toggle pauses the sky where it stands; only the reduced-motion
+   preference switches the animations off outright. */
 const still = (scene: SceneView): boolean => {
+  const clouds = scene.layers[1]!.classList.contains("clouds--paused");
+  const stars = scene.svg.querySelector(".stars")!.classList.contains("stars--paused");
+  expect(clouds).toBe(stars); // the two never disagree
+  return clouds;
+};
+
+/** Reduced motion's stillness: the animations are removed, not held. */
+const switchedOff = (scene: SceneView): boolean => {
   const clouds = scene.layers[1]!.classList.contains("clouds--static");
   const stars = scene.svg.querySelector(".stars")!.classList.contains("stars--static");
-  expect(clouds).toBe(stars); // the two never disagree
+  expect(clouds).toBe(stars);
   return clouds;
 };
 
@@ -348,7 +358,8 @@ describe("ambient pause control", () => {
     const { scene, pause } = mountPausable({ matches: true });
     // Nothing to pause: the sky is already still and cannot be un-paused.
     expect(pause.hidden).toBe(true);
-    expect(still(scene)).toBe(true);
+    expect(switchedOff(scene)).toBe(true);
+    expect(still(scene)).toBe(false);
   });
 
   it("hides itself when reduced motion turns on and comes back with its state", () => {

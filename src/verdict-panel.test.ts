@@ -382,6 +382,19 @@ describe("astronomy-only fallback", () => {
       "unavailable",
     );
   });
+
+  it("falls back when horizonDays is there but is not a list", async () => {
+    // A string iterates as characters rather than failing, so the panel would
+    // read a horizon of single letters instead of mornings. It has to be a
+    // list or absent — anything else is a payload we do not understand.
+    const panel = await mountPanel(
+      okFetch({ ...payload(), horizonDays: "bogus" }),
+    );
+    expect(panel.element.querySelector(".verdict-visibility")?.textContent!.toLowerCase()).toContain(
+      "unavailable",
+    );
+    expect(panel.getMorning("2026-03-16")).toBeNull();
+  });
 });
 
 /* ------------------------------------------------------------------ */

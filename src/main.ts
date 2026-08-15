@@ -164,6 +164,11 @@ export function mountApp(root: HTMLElement): void {
       // sun's own path when it took the date, above.
       lightTMin: scene.getLightBounds().min,
     });
+    // The scene may have clamped the light when it took the date, and a
+    // morning that reaches further back does not un-clamp it. Re-read the
+    // scene's own position so the thumb never shows a minute the sky is not
+    // painting (same contract as the boot reflect below).
+    lightRail.reflect(scene.getLightT());
   };
 
   const scrubber = createScrubber({
