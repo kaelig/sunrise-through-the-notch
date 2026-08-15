@@ -48,7 +48,7 @@ This is deliberately *not* a general-purpose sunrise-alignment tool: it is Goat 
 ## Evidence on Hand
 
 - Committed real terrain artifacts: `data/horizon.json`, `data/candidates.json` (from AWS Terrarium elevation tiles; regenerate only if `config/viewpoint.json` changes).
-- `config/notch.json`: candidate `notch-091` selected, `"validated": false` — owner satellite-checked the candidate but real-view sign-off (F3) is still pending; the homepage shows a validation banner until it lands.
+- `config/notch.json`: candidate `notch-091` selected and `"validated": true` — F3 real-view sign-off landed and deployed 2026-08-14. Remaining owner tasks: climatology figures and first-window observation.
 - `config/climatology.json`: placeholders only. The real clear-morning shares are computed offline by the owner; until then the UI shows a visible placeholder marker, never a fabricated figure.
 - Social card generated at build time from the real silhouette (`scripts/build-og.ts`).
 - No testimonials, press, or usage data exist — do not fabricate any.

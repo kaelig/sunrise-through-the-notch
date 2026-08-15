@@ -1,10 +1,16 @@
 /**
- * The homepage verdict panel (U7: R5, R6, R7).
+ * The homepage verdict panel (U7: R5, R6, R7), First Light edition.
  *
  * Fetches GET /api/verdict and renders the payload as the first copy under the
- * silhouette: the plain-language headline leads, then the coming mornings with
- * their published times and outlook tiers, the next-window details with the
+ * scene: the plain-language verdict headline leads, then the window's mornings
+ * as a pickable grid (published times, alignment meters, outlook tiers), the
  * calendar-feed pointer, and the unobstructed-view caveat.
+ *
+ * The panel also owns the scene-reactive copy when `sceneTargets` is provided:
+ * the sky headline (the scrubbed morning's astronomy sentence), the alignment
+ * score and meter, the date/window line, and the per-morning sky-outlook line.
+ * All of it derives from the bundled almanac plus the fetched payload; the
+ * published crossing times come from the almanac verbatim (KTD5).
  *
  * If the fetch fails in any way — network error, non-200, malformed body —
  * the panel renders the astronomy-only state from the client-side almanac
@@ -21,7 +27,9 @@
  */
 
 import {
+  almanacDay,
   upcomingWindow,
+  windowContaining,
   zonedDateString,
   type Almanac,
   type AlmanacWindow,
@@ -35,6 +43,7 @@ import {
   type VerdictPayload,
   type VerdictWindow,
 } from "./lib/verdict.ts";
+import { formatCalendarDate, formatShortDate } from "./scrubber.ts";
 
 /** The verdict endpoint the panel fetches. */
 export const VERDICT_ENDPOINT = "/api/verdict";
@@ -62,12 +71,30 @@ export function seasonForDate(date: string): Season {
   return month >= 1 && month <= 6 ? "spring" : "fall";
 }
 
+/** The scene-side copy slots the panel writes when mounted on the homepage. */
+export interface SceneTargets {
+  /** The sky headline (the scrubbed morning's astronomy sentence). */
+  headline: HTMLElement;
+  /** The big alignment score number. */
+  scoreNum: HTMLElement;
+  /** The score meter element carrying the --score custom property. */
+  meter: HTMLElement;
+  /** The date-and-window line. */
+  when: HTMLElement;
+  /** The per-morning sky-outlook / climatology line. */
+  outlook: HTMLElement;
+}
+
 export interface VerdictPanelOptions {
   /** The bundled almanac — powers the astronomy-only fallback (AE4). */
   almanac: Almanac;
   /** Canonical host from config/site.json for the advertised feed URL (KTD10). */
   siteHost: string;
   climatology: ClimatologyConfig;
+  /** Scene copy slots; when absent the panel renders headline-first (tests). */
+  sceneTargets?: SceneTargets;
+  /** Called when the visitor picks a morning from the grid. */
+  onPickDate?: (date: string) => void;
   /** Injectable for tests; defaults to the global fetch. */
   fetchImpl?: typeof fetch;
   /** Injectable clock for the fallback render; defaults to the real one. */
@@ -78,6 +105,12 @@ export interface VerdictPanel {
   element: HTMLElement;
   /** Resolves once the panel has rendered its final state. */
   ready: Promise<void>;
+  /** Re-renders the scene-reactive copy for the scrubbed date. */
+  setDate(date: string): void;
+  /** The colophon's honest-scale line; the scene writes it. */
+  setScaleNote(text: string): void;
+  /** The verdict's recommended morning (bestDate), once fetched; else null. */
+  getRecommendedDate(): string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -151,69 +184,81 @@ function crossingPhrase(morning: VerdictMorning): string {
 function climatologyElement(
   date: string,
   climatology: ClimatologyConfig,
+  compact = false,
 ): HTMLElement {
   const container = el("p", "verdict-climatology");
   container.append(el("span", "verdict-climatology-label", "Climatology: "));
   const copy = climatology[seasonForDate(date)]?.copy;
   if (typeof copy !== "string" || copy.startsWith(CLIMATOLOGY_PLACEHOLDER_PREFIX)) {
     // Placeholder config: show a visible marker, never a fabricated figure.
-    container.append(
-      el("mark", "verdict-placeholder", "Placeholder"),
-      document.createTextNode(
-        " — the clear-morning share for this window is not yet computed" +
-          " (owner fills config/climatology.json).",
-      ),
-    );
+    // Compact (grid-cell) form is the bare marker; the full sentence with the
+    // owner instruction renders once, in the particulars line above the grid.
+    container.append(el("mark", "verdict-placeholder", "Placeholder"));
+    if (!compact) {
+      container.append(
+        document.createTextNode(
+          " — the clear-morning share for this window is not yet computed" +
+            " (owner fills config/climatology.json).",
+        ),
+      );
+    }
   } else {
     container.append(document.createTextNode(copy));
   }
   return container;
 }
 
-function morningItem(
+/** The almanac-shaped slice a grid cell needs, from either data source. */
+interface GridMorning {
+  date: string;
+  score: number;
+  timePhrase: string;
+  flag: "Best" | "Backup" | null;
+  /** The visibility line under the meter, or null for none. */
+  visibility: HTMLElement | null;
+  ariaLabel: string;
+}
+
+function gridMorningFromPayload(
   morning: VerdictMorning,
   payload: VerdictPayload,
   climatology: ClimatologyConfig,
-  timeZone: string,
-): HTMLElement {
-  const item = el("li", "verdict-morning");
-  if (morning.date === payload.bestDate) {
-    item.append(el("span", "verdict-morning-flag", "Best"));
-  } else if (morning.date === payload.backupDate) {
-    item.append(el("span", "verdict-morning-flag", "Backup"));
-  }
-  item.append(
-    el(
-      "span",
-      "verdict-morning-line",
-      `${dateLabel(morning.date, timeZone)} — ${crossingPhrase(morning)}` +
-        ` (alignment ${String(morning.score)}/100).`,
-    ),
-  );
+): GridMorning {
+  const flag =
+    morning.date === payload.bestDate
+      ? "Best"
+      : morning.date === payload.backupDate
+        ? "Backup"
+        : null;
+  // Grid cells carry visibility in compact form; the full sentences live in
+  // the particulars line above (fix: no repeated 20-word paragraphs per cell).
+  let visibility: HTMLElement | null;
   if (morning.outlook) {
-    item.append(
-      el(
-        "span",
-        "verdict-outlook",
-        `Forecast: ${tierText(morning.outlook.tier)}, about ` +
-          `${String(Math.round(morning.outlook.clearnessPercent))}% clear` +
-          (morning.outlook.coverage === "partial" ? " (viewpoint only)." : "."),
-      ),
+    visibility = el(
+      "span",
+      "verdict-outlook",
+      `${String(Math.round(morning.outlook.clearnessPercent))}% · ` +
+        tierText(morning.outlook.tier) +
+        (morning.outlook.coverage === "partial" ? " · viewpoint only" : ""),
     );
   } else if (morning.beyondForecast) {
-    item.append(climatologyElement(morning.date, climatology));
+    visibility = climatologyElement(morning.date, climatology, true);
   } else {
     // Seam morning inside the horizon but past the provider's series end, or
     // a degraded fetch: never leave a listed morning with no visibility copy.
-    item.append(
-      el(
-        "span",
-        "verdict-outlook",
-        "Visibility outlook not available for this morning yet.",
-      ),
-    );
+    visibility = el("span", "verdict-outlook", "outlook not available yet");
   }
-  return item;
+  return {
+    date: morning.date,
+    score: morning.score,
+    timePhrase: crossingPhrase(morning),
+    flag,
+    visibility,
+    ariaLabel:
+      `${formatCalendarDate(morning.date)}, ${crossingPhrase(morning)}, ` +
+      `alignment ${String(Math.round(morning.score))}%` +
+      (flag === "Best" ? ", best morning" : flag === "Backup" ? ", backup morning" : ""),
+  };
 }
 
 function windowDetailLine(
@@ -237,106 +282,18 @@ function feedElement(siteHost: string, feedPath: unknown): HTMLElement {
       : CALENDAR_FEED_PATH;
   const url = `https://${siteHost}${path}`;
   const container = el("p", "verdict-feed");
-  container.append(el("span", "verdict-feed-label", "Calendar feed: "));
-  const link = el("a", "verdict-feed-link", url);
+  const link = el("a", "verdict-feed-link", `${siteHost}${path}`);
   link.setAttribute("href", url);
   container.append(
+    document.createTextNode(
+      "Every window morning lands on your calendar: copy ",
+    ),
     link,
     document.createTextNode(
-      " — copy this address into your calendar app's “subscribe by URL”" +
-        " option and every window morning lands on your calendar.",
+      " into your calendar app's “subscribe by URL” option.",
     ),
   );
   return container;
-}
-
-/* ------------------------------------------------------------------ */
-/* States                                                              */
-/* ------------------------------------------------------------------ */
-
-function renderVerdict(
-  root: HTMLElement,
-  payload: VerdictPayload,
-  options: VerdictPanelOptions,
-): void {
-  const timeZone = payload.timeZone || options.almanac.timeZone;
-  const parts: HTMLElement[] = [];
-
-  // R6: the headline is the first copy in the slot.
-  parts.push(el("p", "verdict-headline", payload.headline));
-
-  if (payload.weatherStatus === "unavailable") {
-    parts.push(
-      el(
-        "p",
-        "verdict-visibility verdict-visibility--unavailable",
-        "Visibility outlook unavailable right now — the times and alignment" +
-          " above still hold.",
-      ),
-    );
-  } else if (payload.weatherStatus === "partial") {
-    parts.push(
-      el(
-        "p",
-        "verdict-visibility verdict-visibility--partial",
-        "The visibility outlook covers only part of the sightline right now.",
-      ),
-    );
-  }
-
-  if (payload.state !== "in-window" && payload.window) {
-    parts.push(windowDetailLine(payload.window, timeZone));
-  }
-
-  if (payload.mornings.length > 0) {
-    const list = el("ul", "verdict-mornings");
-    for (const morning of payload.mornings) {
-      list.append(morningItem(morning, payload, options.climatology, timeZone));
-    }
-    parts.push(list);
-  }
-
-  if (payload.state !== "in-window") {
-    parts.push(feedElement(options.siteHost, payload.calendarFeedPath));
-  }
-
-  parts.push(el("p", "verdict-caveat", UNOBSTRUCTED_VIEW_CAVEAT));
-  root.replaceChildren(...parts);
-}
-
-/**
- * AE4: the verdict function failed, but the almanac is bundled client-side —
- * render the upcoming window and mark visibility unavailable.
- */
-function renderAstronomyOnly(root: HTMLElement, options: VerdictPanelOptions): void {
-  const { almanac } = options;
-  const now = options.now?.() ?? new Date();
-  const today = zonedDateString(now, almanac.timeZone);
-  const window = upcomingWindow(almanac, today);
-
-  const headline = window
-    ? window.firstDate <= today
-      ? `An alignment window is under way and runs through ` +
-        `${dateLabel(window.lastDate, almanac.timeZone)}.`
-      : `The next alignment window opens ${dateLabel(window.firstDate, almanac.timeZone)} ` +
-        `and runs through ${dateLabel(window.lastDate, almanac.timeZone)}.`
-    : "No upcoming alignment window falls within the almanac's span.";
-
-  const parts: HTMLElement[] = [el("p", "verdict-headline", headline)];
-  parts.push(
-    el(
-      "p",
-      "verdict-visibility verdict-visibility--unavailable",
-      "Visibility outlook unavailable right now — sunrise times and alignment" +
-        " still hold; check the sky yourself before heading out.",
-    ),
-  );
-  if (window) parts.push(windowDetailLine(window, almanac.timeZone));
-  parts.push(feedElement(options.siteHost, null));
-  parts.push(el("p", "verdict-caveat", UNOBSTRUCTED_VIEW_CAVEAT));
-
-  root.classList.add("verdict-panel--astronomy-only");
-  root.replaceChildren(...parts);
 }
 
 /* ------------------------------------------------------------------ */
@@ -344,8 +301,304 @@ function renderAstronomyOnly(root: HTMLElement, options: VerdictPanelOptions): v
 /* ------------------------------------------------------------------ */
 
 export function createVerdictPanel(options: VerdictPanelOptions): VerdictPanel {
-  const element = el("div", "verdict-panel");
+  const { almanac } = options;
+  const element = el("section", "verdict-panel");
+  element.setAttribute("aria-label", "Verdict and coming mornings");
   element.append(el("p", "verdict-headline", "Checking the next alignment…"));
+
+  /** Persistent so the scene can keep writing it across re-renders. */
+  const scaleNote = el("p", "scale-note");
+
+  let payload: VerdictPayload | null = null;
+  let astronomyOnly = false;
+  let currentDate: string | null = null;
+  let gridList: HTMLOListElement | null = null;
+
+  /* ------------------------------------------------------------------ */
+  /* The mornings grid                                                   */
+  /* ------------------------------------------------------------------ */
+
+  function gridCell(morning: GridMorning): HTMLLIElement {
+    const item = el("li", "verdict-morning");
+    const interactive = options.onPickDate !== undefined;
+    const cell = document.createElement(interactive ? "button" : "div");
+    cell.className = "m-btn";
+    if (interactive) {
+      (cell as HTMLButtonElement).type = "button";
+      cell.addEventListener("click", () => options.onPickDate?.(morning.date));
+    }
+    cell.setAttribute("data-date", morning.date);
+    cell.setAttribute("aria-label", morning.ariaLabel);
+    if (morning.date === currentDate) cell.setAttribute("aria-current", "true");
+
+    const flag = el(
+      "span",
+      morning.flag ? "m-flag verdict-morning-flag" : "m-flag",
+      morning.flag ?? "",
+    );
+    const date = el("span", "m-date", formatShortDate(morning.date).slice(0, -5));
+    const time = el("span", "m-time", morning.timePhrase);
+    const foot = el("span", "m-foot");
+    foot.append(
+      el("span", "m-foot-word", "alignment"),
+      el("b", "m-foot-num", `${String(Math.round(morning.score))}%`),
+    );
+    const meter = el("span", "m-meter");
+    meter.style.setProperty("--score", morning.score.toFixed(1));
+    meter.append(document.createElement("i"));
+
+    cell.append(flag, date, time, foot, meter);
+    if (morning.visibility) cell.append(morning.visibility);
+    item.append(cell);
+    return item;
+  }
+
+  /** "September 12" — window bounds in the grid note. */
+  const monthDay = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  const monthDayOf = (date: string): string =>
+    monthDay.format(new Date(`${date}T12:00:00Z`));
+
+  function morningsSection(
+    mornings: GridMorning[],
+    window: VerdictWindow | AlmanacWindow | null,
+  ): HTMLElement {
+    const section = el("section", "mornings");
+    const heading = el("h3", "mornings-heading", "The window's mornings ");
+    if (window) {
+      // Say what the list IS: these cells are a selection, not the window.
+      const which =
+        mornings.length < window.dayCount
+          ? `the ${String(mornings.length)} strongest of ${String(window.dayCount)}`
+          : `all ${String(window.dayCount)}`;
+      heading.append(
+        el(
+          "em",
+          "mornings-note",
+          `${which}, ${monthDayOf(window.firstDate)} to ${monthDayOf(window.lastDate)} — ` +
+            `pick one and the sky above becomes that morning`,
+        ),
+      );
+    }
+    gridList = el("ol", "verdict-mornings");
+    for (const morning of mornings) gridList.append(gridCell(morning));
+    section.append(heading, gridList);
+    return section;
+  }
+
+  function colophon(feedPath: unknown): HTMLElement {
+    const foot = el("footer", "colophon");
+    foot.append(
+      feedElement(options.siteHost, feedPath),
+      el("p", "verdict-caveat", UNOBSTRUCTED_VIEW_CAVEAT),
+      scaleNote,
+    );
+    return foot;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* States                                                              */
+  /* ------------------------------------------------------------------ */
+
+  function renderVerdict(body: VerdictPayload): void {
+    const timeZone = body.timeZone || almanac.timeZone;
+    const parts: HTMLElement[] = [];
+
+    // R6: the headline is the first copy in the panel.
+    parts.push(el("p", "verdict-headline", body.headline));
+
+    if (body.weatherStatus === "unavailable") {
+      parts.push(
+        el(
+          "p",
+          "verdict-visibility verdict-visibility--unavailable",
+          "Visibility outlook unavailable right now — the times and alignment" +
+            " above still hold.",
+        ),
+      );
+    } else if (body.weatherStatus === "partial") {
+      parts.push(
+        el(
+          "p",
+          "verdict-visibility verdict-visibility--partial",
+          "The visibility outlook covers only part of the sightline right now.",
+        ),
+      );
+    }
+
+    if (body.state !== "in-window" && body.window) {
+      parts.push(windowDetailLine(body.window, timeZone));
+    }
+
+    const grid = body.mornings.map((morning) =>
+      gridMorningFromPayload(morning, body, options.climatology),
+    );
+    if (grid.length > 0) {
+      parts.push(morningsSection(grid, body.window ?? null));
+    }
+
+    parts.push(colophon(body.calendarFeedPath));
+    element.replaceChildren(...parts);
+  }
+
+  /**
+   * AE4: the verdict function failed, but the almanac is bundled client-side —
+   * render the upcoming window and mark visibility unavailable.
+   */
+  function renderAstronomyOnly(): void {
+    const now = options.now?.() ?? new Date();
+    const today = zonedDateString(now, almanac.timeZone);
+    const window = upcomingWindow(almanac, today);
+
+    const headline = window
+      ? window.firstDate <= today
+        ? `An alignment window is under way and runs through ` +
+          `${dateLabel(window.lastDate, almanac.timeZone)}.`
+        : `The next alignment window opens ${dateLabel(window.firstDate, almanac.timeZone)} ` +
+          `and runs through ${dateLabel(window.lastDate, almanac.timeZone)}.`
+      : "No upcoming alignment window falls within the almanac's span.";
+
+    const parts: HTMLElement[] = [el("p", "verdict-headline", headline)];
+    parts.push(
+      el(
+        "p",
+        "verdict-visibility verdict-visibility--unavailable",
+        "Visibility outlook unavailable right now — sunrise times and alignment" +
+          " still hold; check the sky yourself before heading out.",
+      ),
+    );
+    if (window) parts.push(windowDetailLine(window, almanac.timeZone));
+    parts.push(colophon(null));
+
+    element.classList.add("verdict-panel--astronomy-only");
+    element.replaceChildren(...parts);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Scene-reactive copy (the scrubbed morning's particulars)            */
+  /* ------------------------------------------------------------------ */
+
+  function inNotch(azimuthDeg: number): boolean {
+    return (
+      azimuthDeg >= almanac.notch.azimuthLeft &&
+      azimuthDeg <= almanac.notch.azimuthRight
+    );
+  }
+
+  /** "7:02 AM" — the display headline drops the zone; detail lines keep it. */
+  const headlineTime = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: almanac.timeZone,
+  });
+
+  /** "Wednesday, September 23, 2026" for the date-and-window line. */
+  const weekdayDate = new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+  /** The sky headline: the scrubbed morning's astronomy, plain language. */
+  function sceneHeadline(date: string): string {
+    const day = almanacDay(almanac, date);
+    if (!day || day.crossingUtc === null || day.crossingAzimuthDeg === null) {
+      return "No ridge crossing is published for this morning.";
+    }
+    const time = headlineTime.format(new Date(day.crossingUtc));
+    const inside = inNotch(day.crossingAzimuthDeg);
+    if (inside && day.score >= 80) return `The sun comes up inside the notch at ${time}.`;
+    if (inside && day.score >= 50) return `The sun comes up just inside the notch at ${time}.`;
+    if (inside && day.score > 0)
+      return `The sun clears the ridge at ${time}, on the notch's shoulder.`;
+    const off = day.crossingAzimuthDeg - almanac.notch.azimuthCenter;
+    const dir = off < 0 ? "north" : "south";
+    return `The sun clears the ridge at ${time}, ${Math.abs(off).toFixed(0)}° ${dir} of the notch.`;
+  }
+
+  function whenLine(date: string): string {
+    const window = windowContaining(almanac, date);
+    let when = weekdayDate.format(new Date(`${date}T12:00:00Z`));
+    if (window) {
+      const dayNumber =
+        Math.round(
+          (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${window.firstDate}T00:00:00Z`)) /
+            86_400_000,
+        ) + 1;
+      when +=
+        date === window.peakDate
+          ? ` — the peak of a window running ${dateLabel(window.firstDate, almanac.timeZone)} to ${dateLabel(window.lastDate, almanac.timeZone)}.`
+          : ` — day ${String(dayNumber)} of ${String(window.dayCount)} in this window.`;
+    } else {
+      const next = upcomingWindow(almanac, date);
+      when += next
+        ? ` — outside a window. The next opens ${dateLabel(next.firstDate, almanac.timeZone)}.`
+        : " — outside a window, with none following in the almanac's span.";
+    }
+    return when;
+  }
+
+  /** The sky-outlook line for the scrubbed date, honest about its source. */
+  function outlookLine(date: string): HTMLElement {
+    const morning = payload?.mornings.find((m) => m.date === date);
+    if (morning?.outlook) {
+      return el(
+        "p",
+        "verdict-outlook",
+        `Sky outlook: ${tierText(morning.outlook.tier)}, about ` +
+          `${String(Math.round(morning.outlook.clearnessPercent))}% clear` +
+          (morning.outlook.coverage === "partial" ? " (viewpoint only)." : "."),
+      );
+    }
+    if (morning && !morning.beyondForecast && !astronomyOnly) {
+      return el(
+        "p",
+        "verdict-outlook",
+        "Visibility outlook not available for this morning yet.",
+      );
+    }
+    const window = windowContaining(almanac, date);
+    if (window) return climatologyElement(date, options.climatology);
+    return el(
+      "p",
+      "verdict-outlook",
+      astronomyOnly
+        ? "Visibility outlook unavailable right now."
+        : "Outside an alignment window — no sky outlook is published for this morning.",
+    );
+  }
+
+  function setDate(date: string): void {
+    currentDate = date;
+    const targets = options.sceneTargets;
+    if (targets) {
+      const day = almanacDay(almanac, date);
+      targets.headline.textContent = sceneHeadline(date);
+      targets.scoreNum.textContent =
+        day === undefined ? "—" : String(Math.round(day.score));
+      targets.meter.style.setProperty("--score", (day?.score ?? 0).toFixed(1));
+      targets.when.textContent = whenLine(date);
+      targets.outlook.replaceChildren(outlookLine(date));
+    }
+    if (gridList) {
+      for (const cell of gridList.querySelectorAll(".m-btn")) {
+        if (cell.getAttribute("data-date") === date) {
+          cell.setAttribute("aria-current", "true");
+        } else {
+          cell.removeAttribute("aria-current");
+        }
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Fetch                                                               */
+  /* ------------------------------------------------------------------ */
 
   const fetchImpl =
     options.fetchImpl ??
@@ -357,11 +610,25 @@ export function createVerdictPanel(options: VerdictPanelOptions): VerdictPanel {
       if (!response.ok) throw new Error(`verdict responded ${String(response.status)}`);
       const body: unknown = await response.json();
       if (!isVerdictPayload(body)) throw new Error("malformed verdict payload");
-      renderVerdict(element, body, options);
+      payload = body;
+      renderVerdict(body);
     } catch {
-      renderAstronomyOnly(element, options);
+      astronomyOnly = true;
+      renderAstronomyOnly();
     }
+    if (currentDate !== null) setDate(currentDate);
   })();
 
-  return { element, ready };
+  return {
+    element,
+    ready,
+    setDate,
+    setScaleNote(text: string): void {
+      scaleNote.textContent = text;
+    },
+    getRecommendedDate: () =>
+      typeof payload?.bestDate === "string" && payload.bestDate !== ""
+        ? payload.bestDate
+        : null,
+  };
 }

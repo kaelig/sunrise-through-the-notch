@@ -188,7 +188,7 @@ async function mountPanel(
 /* ------------------------------------------------------------------ */
 
 describe("homepage composition (R6)", () => {
-  it("renders the scene before the verdict slot, and the headline first inside it", async () => {
+  it("renders the scene layers before the page copy, with the headlines leading", async () => {
     document.body.innerHTML = '<main id="app"></main>';
     globalThis.fetch = okFetch(payload()) as typeof fetch;
     await import("./main.ts");
@@ -197,20 +197,33 @@ describe("homepage composition (R6)", () => {
 
     const app = document.querySelector("#app")!;
     const children = [...app.children];
-    const sceneIndex = children.findIndex(
-      (child) => child instanceof HTMLElement && child.dataset["slot"] === "silhouette",
+    // The scene's fixed layers (sky, blooms, ridge SVG) precede the copy.
+    const sceneIndex = children.findIndex((child) =>
+      child.classList.contains("scene"),
     );
-    const verdictIndex = children.findIndex(
-      (child) => child instanceof HTMLElement && child.dataset["slot"] === "verdict",
+    const pageIndex = children.findIndex((child) =>
+      child.classList.contains("page"),
     );
     expect(sceneIndex).toBeGreaterThanOrEqual(0);
-    expect(verdictIndex).toBeGreaterThan(sceneIndex);
+    expect(pageIndex).toBeGreaterThan(sceneIndex);
 
-    const panel = children[verdictIndex]!.querySelector(".verdict-panel")!;
+    // The sky carries the scrubbed morning's sentence…
+    const page = children[pageIndex]!;
+    const skyHeadline = page.querySelector(".scene-headline")!;
+    expect(skyHeadline.textContent).toBeTruthy();
+
+    // …and the verdict panel's first copy line is the verdict headline.
+    const panel = page.querySelector(".verdict-panel")!;
     expect(panel).toBeTruthy();
     const first = panel.firstElementChild!;
     expect(first.classList.contains("verdict-headline")).toBe(true);
     expect(first.textContent).toBeTruthy();
+
+    // Reading order: sky headline before the panel (the verdict leads).
+    expect(
+      skyHeadline.compareDocumentPosition(panel) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });
 

@@ -1,438 +1,883 @@
 /* ------------------------------------------------------------------ */
-/* U10 design tokens — Pacific Northwest palette (R12).                */
-/*                                                                     */
-/* Every color is a `light-dark(#hex, #hex)` custom property; the      */
-/* contrast unit test (tests/contrast-tokens.test.ts) parses these     */
-/* declarations and asserts WCAG 1.4.3 / 1.4.11 ratios for both        */
-/* schemes, because axe cannot judge the SVG scene (axe-core #1819).   */
-/*                                                                     */
-/* Palette direction: deep forest greens, slate blue-grays, misty fog  */
-/* neutrals, and a warm sunrise amber accent. Quiet, utilitarian; the  */
-/* silhouette is the hero.                                             */
+/* First Light design system (R8).                                      */
+/*                                                                      */
+/* The page is the sunrise: a full-bleed pre-dawn sky, the real ridge   */
+/* as a dark cutout, the verdict set into the light. The sky's five     */
+/* gradient stops (--s0…--s4) and --land-bg are written by the scene    */
+/* on every frame from src/lib/sky-palette.ts; the fixed ink tokens     */
+/* below are guarded by tests/contrast-tokens.test.ts against every     */
+/* sky state the palette can paint (axe cannot judge the JS-painted     */
+/* scene, axe-core #1819).                                              */
+/*                                                                      */
+/* Warmth is never a band across the whole horizon: it belongs to the   */
+/* sun's blooms alone. Copy in the sky stays in the cool upper stops;   */
+/* the instrument lives on the land, where the ink owns the ground.     */
 /* ------------------------------------------------------------------ */
 
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  color-scheme: dark;
 
-  /* Fog neutrals and forest ink */
-  --color-bg: light-dark(#f3f5f2, #121a1f);
-  --color-surface: light-dark(#e6ebe4, #1e2a31);
-  --color-field: light-dark(#fbfcfa, #17222a);
-  --color-ink: light-dark(#1e2a26, #e4ebe7);
-  --color-ink-muted: light-dark(#4c5a54, #9fb0a8);
-  --color-border: light-dark(#75827c, #66787f);
+  /* Inks — warm off-white is the light itself. */
+  --ink: #f6ece0;
+  --ink-sky: #d6dcec;
+  --ink-land: #93a3a6;
+  --amber: #ffb45e;
+  --amber-dim: #c98a45;
+  --amber-deep: #4a2f12;
 
-  /* Warm sunrise amber, dark enough for text in each scheme */
-  --color-accent-ink: light-dark(#8f4400, #ffb45e);
-  --color-mark-bg: light-dark(#ffdf8f, #6b5200);
+  /* Written every frame by the scene so the instrument's ground and the
+     drawn ridge are always literally the same colour. */
+  --land-bg: #070c0d;
 
-  /* The silhouette scene: misty sky, forest ridge, amber sun */
-  --color-sky: light-dark(#e3edf2, #0c1620);
-  --color-terrain: light-dark(#2f4d3d, #4a7357);
-  --color-sun: light-dark(#c9530a, #ffb347);
-  --color-notch: light-dark(#a36400, #ffc400);
-  --color-track-below: light-dark(#77716a, #8a948f);
-  --color-marker-dot: light-dark(#b56a00, #ffd54f);
-  --color-marker-ring: light-dark(#5c3700, #fff3d6);
-  --color-notch-band: light-dark(rgb(201 83 10 / 10%), rgb(255 196 0 / 10%));
-  --color-marker-halo: light-dark(rgb(181 106 0 / 25%), rgb(255 213 79 / 20%));
+  /* Sky gradient stops, zenith first; scene-written. */
+  --s0: #04060e;
+  --s1: #070c1a;
+  --s2: #0c1428;
+  --s3: #131c33;
+  --s4: #1b2138;
 
-  /* Type scale — modest; this is a neighborhood utility */
-  --text-sm: 0.875rem;
-  --text-base: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.25rem;
-  --text-display: clamp(1.5rem, 1.2rem + 1.5vw, 1.9rem);
+  --ridge-y: 62dvh;
+  --sun-x: 50%;
+  --bloom-a: #2a2a4a;
+  --bloom-b: #3a2f4c;
+  --bloom-core: #ffcf8a;
+  --bloom-core-op: 0;
+  --star-op: 1;
 
-  /* Spacing */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-6: 1.5rem;
-  --space-8: 2rem;
+  --pad: clamp(1.15rem, 3.6vw, 3rem);
+  --rule: color-mix(in oklab, var(--ink-land) 22%, transparent);
 
-  --radius: 0.5rem;
-  --radius-l: 0.75rem;
+  --font-display: "Fraunces Variable", Fraunces, Georgia, serif;
+  --font-body: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+
+  scrollbar-color: color-mix(in oklab, var(--ink-land) 45%, transparent)
+    transparent;
+  scrollbar-width: thin;
+  caret-color: var(--amber);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--color-bg);
-  color: var(--color-ink);
-  font-size: var(--text-base);
+  background: var(--land-bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
   line-height: 1.55;
+  overflow-x: hidden;
 }
 
-main {
-  max-width: 60rem;
-  margin-inline: auto;
-  padding: clamp(var(--space-4), 4vw, var(--space-8));
+/* Browser surfaces belong to the design too. */
+::selection {
+  background: color-mix(in oklab, var(--amber) 34%, transparent);
+  color: var(--ink);
 }
-
-header {
-  margin-block-end: var(--space-6);
-}
-
-h1 {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-display);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-}
-
-header p {
-  margin: 0;
-  color: var(--color-ink-muted);
-}
-
 :focus-visible {
-  outline: 2px solid var(--color-accent-ink);
-  outline-offset: 2px;
+  outline: 2px solid var(--amber);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+a {
+  color: var(--amber);
+  text-decoration-color: color-mix(in oklab, var(--amber) 45%, transparent);
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+}
+a:hover {
+  text-decoration-color: var(--amber);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* ------------------------------------------------------------------ */
-/* U11: unvalidated-geometry banner (KTD13) — clearly visible until    */
-/* the owner flips config/notch.json validated to true.                */
+/* The sky: fixed, full-bleed, five stops ending exactly on the ridge   */
+/* line so the warm band sits where the land begins.                    */
 /* ------------------------------------------------------------------ */
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(
+    to bottom,
+    var(--s0) 0,
+    var(--s1) calc(var(--ridge-y) * 0.34),
+    var(--s2) calc(var(--ridge-y) * 0.62),
+    var(--s3) calc(var(--ridge-y) * 0.86),
+    var(--s4) var(--ridge-y)
+  );
+}
+@supports (background: linear-gradient(in oklab, red, red)) {
+  .sky {
+    background: linear-gradient(
+      to bottom in oklab,
+      var(--s0) 0,
+      var(--s1) calc(var(--ridge-y) * 0.34),
+      var(--s2) calc(var(--ridge-y) * 0.62),
+      var(--s3) calc(var(--ridge-y) * 0.86),
+      var(--s4) var(--ridge-y)
+    );
+  }
+}
 
+/* Light adds; it does not overlay. Two blooms: the broad twilight wash
+   along the horizon, and the tight core where the sun is. */
+.bloom {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(
+      110vmax 26vmax at var(--sun-x) var(--ridge-y),
+      var(--bloom-a) 0,
+      transparent 70%
+    ),
+    radial-gradient(
+      46vmax 14vmax at var(--sun-x) var(--ridge-y),
+      var(--bloom-b) 0,
+      transparent 66%
+    );
+}
+.bloom--core {
+  z-index: 2;
+  opacity: var(--bloom-core-op);
+  background: radial-gradient(
+    22vmax 12vmax at var(--sun-x) var(--ridge-y),
+    var(--bloom-core) 0,
+    transparent 70%
+  );
+}
+
+.scene {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.stars {
+  opacity: var(--star-op);
+}
+.star {
+  fill: #dfe6ff;
+}
+.scene .sun-track {
+  stroke: #e8d7c0;
+  stroke-opacity: 0.22;
+  stroke-width: 1;
+}
+.scene .sun-track--below-ridge {
+  stroke: #cfd8e6;
+  stroke-opacity: 0.2;
+  stroke-width: 1;
+  stroke-dasharray: 2 6;
+}
+.scene .notch-mark {
+  stroke: #ffc78a;
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+
+/* ------------------------------------------------------------------ */
+/* Page frame: the content flows over the fixed scene.                  */
+/* ------------------------------------------------------------------ */
+main#app {
+  display: block;
+}
+.page {
+  position: relative;
+  z-index: 4;
+}
+
+.masthead {
+  padding: clamp(0.9rem, 2.2vw, 1.6rem) var(--pad) 0;
+  max-width: 62ch;
+}
+.masthead h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 30, "opsz" 24;
+  font-weight: 500;
+  font-size: 1.06rem;
+  letter-spacing: 0.005em;
+  color: var(--ink);
+}
+.place {
+  margin: 0.15rem 0 0;
+  font-size: 0.86rem;
+  color: var(--ink-sky);
+}
+
+/* The unvalidated-geometry banner (KTD13), in world: an amber note pinned
+   under the masthead, as loud as anything outside the scene gets. */
 .validation-banner {
-  margin-block-end: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border: 2px solid var(--color-notch);
-  border-radius: var(--radius);
-  background: var(--color-mark-bg);
+  margin: 0.7rem 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid color-mix(in oklab, var(--amber) 34%, transparent);
+  max-width: 64ch;
 }
-
 .validation-banner-copy {
   margin: 0;
-  font-weight: 600;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: color-mix(in oklab, var(--amber) 74%, var(--ink));
 }
-
 .validation-banner a {
   color: inherit;
 }
 
 /* ------------------------------------------------------------------ */
-/* U11: candidates page (F3 owner validation).                         */
+/* The verdict, set into the sky.                                       */
 /* ------------------------------------------------------------------ */
+.verdict {
+  padding: clamp(1rem, 3.4vh, 2.6rem) var(--pad) 0;
+  max-width: min(40rem, 52vw);
+}
+.scene-headline {
+  margin: 0;
+  max-width: 15ch;
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 40, "opsz" 120;
+  font-weight: 300;
+  font-size: clamp(2rem, 1.1rem + 3.1vw, 3.9rem);
+  line-height: 1.06;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+  color: var(--ink);
+}
 
+/* ------------------------------------------------------------------ */
+/* The land: everything below the ridge line is the instrument.         */
+/* ------------------------------------------------------------------ */
+.land {
+  padding: 0 var(--pad) 0.85rem;
+  /* Edge to edge: the ground has to reach the viewport sides, or the sky
+     shows through the gutters when the page scrolls over it. */
+  background: var(--land-bg);
+}
+
+/* The particulars: score, date line, outlook. */
+.particulars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem clamp(1.2rem, 3vw, 2.4rem);
+  padding: 0.75rem 0 0.85rem;
+}
+.p-score {
+  flex: 0 0 auto;
+  margin: 0;
+  min-width: 10.5rem;
+}
+.p-score-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.p-score-num {
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 30, "opsz" 60;
+  font-weight: 400;
+  font-size: 2.15rem;
+  line-height: 1;
+  color: var(--ink);
+}
+.p-score-unit {
+  font-size: 0.55em;
+  margin-inline-start: 0.06em;
+  color: var(--ink-land);
+}
+.p-score-word {
+  font-size: 0.74rem;
+  line-height: 1.25;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-land);
+}
+.meter {
+  display: block;
+  margin-top: 0.6rem;
+  width: 10rem;
+  height: 2px;
+  background: color-mix(in oklab, var(--amber) 12%, transparent);
+  overflow: hidden;
+}
+.meter > i {
+  display: block;
+  height: 100%;
+  width: calc(var(--score) * 1%);
+  border-radius: 0 2px 2px 0;
+  /* One hue, dark → bright with the score. Lightness is monotonic. */
+  background: color-mix(
+    in oklab,
+    #ffcf8a calc(var(--score) * 1%),
+    var(--amber-deep)
+  );
+}
+.p-copy {
+  flex: 1 1 22rem;
+}
+.p-copy p {
+  margin: 0;
+}
+.verdict-when {
+  max-width: 104ch;
+  font-size: 1rem;
+  color: var(--ink);
+}
+.p-outlook p {
+  margin: 0.35rem 0 0;
+  max-width: 110ch;
+  font-size: 0.84rem;
+  color: var(--ink-land);
+}
+mark,
+.verdict-placeholder {
+  background: color-mix(in oklab, var(--amber) 20%, transparent);
+  color: color-mix(in oklab, var(--amber) 80%, var(--ink));
+  padding: 0 0.28em;
+  border-radius: 2px;
+  font-weight: 500;
+}
+
+/* No widows/orphans in running copy (the headline keeps balance above). */
+.p-copy p,
+.place,
+.verdict-headline,
+.verdict-visibility,
+.verdict-window,
+.colophon p {
+  text-wrap: pretty;
+}
+
+/* ------------------------------------------------------------------ */
+/* Rails: MORNING (five years of sunrises) and LIGHT (the minutes).     */
+/* ------------------------------------------------------------------ */
+.rails {
+  display: grid;
+  gap: 0.4rem;
+  padding-top: 0.05rem;
+  border-top: 1px solid var(--rule);
+}
+.rail {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.7rem;
+}
+.rail-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-land);
+  min-width: 4.6rem;
+}
+.rail-read {
+  font-size: 0.8rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  min-width: 12ch;
+  text-align: right;
+}
+.rail-track {
+  position: relative;
+  height: 44px;
+  display: flex;
+  align-items: center;
+}
+/* The ten computed alignment windows, drawn straight onto the rail:
+   you can see the mornings coming from five years away. */
+.rail-ticks {
+  position: absolute;
+  inset-inline: 9px;
+  height: 7px;
+  top: calc(50% - 3px);
+  pointer-events: none;
+}
+.rail-ticks::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 3px;
+  height: 1px;
+  background: color-mix(in oklab, var(--ink-land) 34%, transparent);
+}
+.rail-ticks > i {
+  position: absolute;
+  inset-block: 0;
+  background: color-mix(in oklab, var(--amber) 55%, transparent);
+}
+
+input[type="range"] {
+  position: relative;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: ew-resize;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 1px;
+  background: transparent;
+}
+.rail--light input[type="range"]::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    color-mix(in oklab, var(--amber) 60%, transparent) var(--p, 0%),
+    color-mix(in oklab, var(--ink-land) 34%, transparent) var(--p, 0%)
+  );
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -7px;
+  border: none;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 1px 10px 2px color-mix(in oklab, var(--amber) 45%, transparent);
+}
+input[type="range"]::-moz-range-track {
+  height: 1px;
+  background: color-mix(in oklab, var(--ink-land) 34%, transparent);
+}
+.rail--date input[type="range"]::-moz-range-track {
+  background: transparent;
+}
+input[type="range"]::-moz-range-progress {
+  height: 1px;
+  background: transparent;
+}
+.rail--light input[type="range"]::-moz-range-progress {
+  background: color-mix(in oklab, var(--amber) 60%, transparent);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border: none;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 1px 10px 2px color-mix(in oklab, var(--amber) 45%, transparent);
+}
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: -6px;
+  border-radius: 6px;
+}
+
+/* The jump row. */
+.scrub-jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+}
+.scrub-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.scrub-pick-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-land);
+}
+button,
+input[type="date"] {
+  min-height: 44px;
+  padding: 0 0.8rem;
+  font: inherit;
+  font-size: 0.86rem;
+  color: var(--ink);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+button {
+  min-width: 44px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+button:hover,
+input[type="date"]:hover {
+  background: color-mix(in oklab, var(--ink) 12%, transparent);
+}
+input[type="date"] {
+  min-width: 44px;
+  font-variant-numeric: tabular-nums;
+}
+/* color-scheme: dark already renders the glyph light; tint it amber. */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: sepia(0.55) saturate(2.4) hue-rotate(-10deg);
+  cursor: pointer;
+}
+
+/* ------------------------------------------------------------------ */
+/* The verdict panel: mornings grid + colophon on the land.             */
+/* ------------------------------------------------------------------ */
+.verdict-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 0 clamp(1.2rem, 3vw, 2.6rem);
+  align-items: start;
+  margin-top: 0.9rem;
+}
+.verdict-headline {
+  grid-column: 1 / -1;
+  margin: 0 0 0.4rem;
+  max-width: 72ch;
+  font-size: 1rem;
+  color: var(--ink);
+}
+.verdict-visibility,
+.verdict-window {
+  grid-column: 1 / -1;
+  margin: 0 0 0.4rem;
+  max-width: 72ch;
+  font-size: 0.84rem;
+  color: var(--ink-land);
+}
+.verdict-visibility {
+  color: color-mix(in oklab, var(--amber) 74%, var(--ink));
+}
+
+.mornings {
+  margin: 0.4rem 0 0;
+}
+.mornings-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  margin: 0 0 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-land);
+}
+.mornings-heading em {
+  font-style: normal;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-size: 0.78rem;
+  color: color-mix(in oklab, var(--ink-land) 78%, transparent);
+}
+.verdict-mornings {
+  list-style: none;
+  display: grid;
+  /* Five mornings (MAX_VERDICT_MORNINGS) must share one row on desktop; a
+     wrapped orphan row exposes the gap-colour slab under the 1px-gap trick. */
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  background: var(--rule);
+  border-block: 1px solid var(--rule);
+}
+.verdict-morning {
+  background: var(--land-bg);
+}
+.m-btn {
+  display: block;
+  width: 100%;
+  min-height: 74px;
+  padding: 0.4rem 0.65rem 0.5rem;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink-land);
+  font-size: inherit;
+}
+button.m-btn:hover {
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+}
+.m-btn[aria-current="true"] {
+  background: color-mix(in oklab, var(--amber) 9%, transparent);
+}
+.m-flag {
+  display: block;
+  min-height: 1.15em;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+.m-date {
+  display: block;
+  margin-top: 0.12rem;
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 30, "opsz" 40;
+  font-weight: 400;
+  font-size: 1.14rem;
+  color: var(--ink);
+}
+.m-time {
+  display: block;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-land);
+}
+.m-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-land);
+}
+.m-foot-num {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 40;
+  font-weight: 400;
+  font-size: 0.95rem;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+.m-meter {
+  display: block;
+  margin-top: 0.3rem;
+  height: 2px;
+  background: color-mix(in oklab, var(--amber) 12%, transparent);
+}
+.m-meter > i {
+  display: block;
+  height: 100%;
+  width: calc(var(--score) * 1%);
+  background: color-mix(
+    in oklab,
+    #ffcf8a calc(var(--score) * 1%),
+    var(--amber-deep)
+  );
+}
+.m-btn .verdict-outlook,
+.m-btn .verdict-climatology {
+  display: block;
+  margin: 0.35rem 0 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ink-land);
+  overflow-wrap: anywhere;
+}
+.verdict-climatology-label {
+  font-weight: 600;
+}
+
+/* The colophon: feed, caveat, honest scale. */
+.colophon {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.79rem;
+  line-height: 1.5;
+  color: var(--ink-land);
+}
+.colophon p {
+  margin: 0;
+  max-width: 72ch;
+}
+.verdict-feed-link {
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive: below 900px the scene becomes a fixed backdrop the page  */
+/* scrolls over; the ridge holds its place in the viewport.             */
+/* ------------------------------------------------------------------ */
+@media (max-width: 900px) {
+  .masthead {
+    padding-top: 1rem;
+  }
+  .verdict {
+    max-width: none;
+    padding-top: clamp(0.8rem, 2.4vh, 1.6rem);
+  }
+  .scene-headline {
+    max-width: 13ch;
+  }
+  .verdict-when {
+    max-width: 40ch;
+  }
+  .p-outlook p {
+    max-width: 40ch;
+  }
+  .land {
+    padding-bottom: 2rem;
+  }
+  .rail {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "label read" "track track";
+    gap: 0.1rem 0.7rem;
+  }
+  .rail-label {
+    grid-area: label;
+  }
+  .rail-read {
+    grid-area: read;
+    text-align: right;
+  }
+  .rail-track {
+    grid-area: track;
+  }
+  .verdict-panel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.4rem;
+  }
+  .verdict-headline,
+  .verdict-visibility,
+  .verdict-window {
+    grid-column: 1;
+  }
+  /* The mornings become a rail of their own, swiped sideways. */
+  .verdict-mornings {
+    grid-template-columns: repeat(5, 8.75rem);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    border-inline: 1px solid var(--rule);
+  }
+  .verdict-morning {
+    scroll-snap-align: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Candidates page (U11, owner-facing), in the same world: pre-dawn     */
+/* ground, hairline rules, amber for the selected candidate.            */
+/* ------------------------------------------------------------------ */
+#candidates-app {
+  max-width: 60rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  background: var(--land-bg);
+}
+#candidates-app h1 {
+  margin: 0 0 0.25rem;
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 30, "opsz" 40;
+  font-weight: 400;
+  font-size: clamp(1.5rem, 1.2rem + 1.5vw, 1.9rem);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.seed-note {
+  margin-block: 1rem 0;
+  font-size: 0.95rem;
+  color: var(--ink-land);
+  max-width: 72ch;
+  text-wrap: pretty;
+}
 .candidate-list {
-  margin: var(--space-4) 0 0;
+  margin: 1rem 0 0;
   padding: 0;
   list-style: none;
   display: grid;
-  gap: var(--space-4);
+  gap: 1rem;
 }
-
 .candidate {
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--rule);
 }
-
 .candidate--selected {
-  border: 2px solid var(--color-notch);
-  background: var(--color-surface);
+  border-color: color-mix(in oklab, var(--amber) 55%, transparent);
+  background: color-mix(in oklab, var(--ink) 4%, transparent);
 }
-
 .candidate-heading {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-lg);
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 30, "opsz" 40;
+  font-weight: 400;
+  font-size: 1.2rem;
 }
-
 .candidate-selected-badge {
   display: inline-block;
   margin-inline-start: 0.4rem;
-  padding-inline: var(--space-2);
-  border-radius: var(--radius);
-  background: var(--color-accent-ink);
-  color: var(--color-bg);
-  font-size: var(--text-sm);
+  padding-inline: 0.5rem;
+  font-family: var(--font-body);
+  font-size: 0.72rem;
   font-weight: 600;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   vertical-align: middle;
+  color: var(--amber);
+  border: 1px solid color-mix(in oklab, var(--amber) 55%, transparent);
+  border-radius: 2px;
 }
-
 .candidate-mini {
   display: block;
   inline-size: 100%;
   max-inline-size: 24rem;
   block-size: auto;
-  background: var(--color-sky);
-  border-radius: var(--radius);
+  background: var(--s2);
+  border-radius: 2px;
 }
-
 .candidate-mini .terrain {
-  fill: var(--color-terrain);
+  fill: #04070a;
 }
-
 .candidate-mini .notch-highlight {
   fill: none;
-  stroke: var(--color-notch);
+  stroke: var(--amber);
   stroke-width: 2;
   stroke-linecap: round;
 }
-
 .candidate-meta {
-  margin: var(--space-3) 0 0;
+  margin: 0.75rem 0 0;
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: var(--space-1) var(--space-4);
-  font-size: 0.95rem;
+  gap: 0.25rem 1rem;
+  font-size: 0.9rem;
 }
-
 .candidate-meta dt {
   font-weight: 600;
+  color: var(--ink-land);
+  letter-spacing: 0.03em;
 }
-
 .candidate-meta dd {
   margin: 0;
 }
-
 .candidate-config-hint {
-  margin: var(--space-3) 0 0;
-  font-size: var(--text-sm);
+  margin: 0.75rem 0 0;
+  font-size: 0.82rem;
+  color: var(--ink-land);
   overflow-wrap: anywhere;
-}
-
-.seed-note {
-  margin-block: var(--space-4) 0;
-  font-size: 0.95rem;
-}
-
-/* ------------------------------------------------------------------ */
-/* U5: silhouette scene — the hero.                                    */
-/* ------------------------------------------------------------------ */
-
-.silhouette {
-  margin: 0;
-}
-
-.silhouette svg {
-  display: block;
-  inline-size: 100%;
-  block-size: auto;
-  background: var(--color-sky);
-  border-radius: var(--radius-l);
-}
-
-.silhouette .terrain {
-  fill: var(--color-terrain);
-}
-
-.silhouette .notch-band {
-  fill: var(--color-notch-band);
-}
-
-.silhouette .notch-highlight {
-  fill: none;
-  stroke: var(--color-notch);
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
-.silhouette .sun-track {
-  fill: none;
-  stroke: var(--color-sun);
-  stroke-width: 2.5;
-}
-
-.silhouette .sun-track--below-ridge {
-  fill: none;
-  stroke: var(--color-track-below);
-  stroke-width: 2;
-  stroke-dasharray: 4 5;
-}
-
-.silhouette .crossing-marker {
-  transition: transform 300ms ease;
-}
-
-.silhouette .crossing-marker-dot {
-  fill: var(--color-marker-dot);
-  stroke: var(--color-marker-ring);
-  stroke-width: 1.5;
-}
-
-.silhouette .crossing-marker-halo {
-  fill: var(--color-marker-halo);
-}
-
-/* Scenario 6: both the media query (live) and the JS-set class (tested). */
-@media (prefers-reduced-motion: reduce) {
-  .silhouette .crossing-marker {
-    transition: none;
-  }
-}
-
-.silhouette--reduced-motion .crossing-marker {
-  transition: none;
-}
-
-.silhouette-caption {
-  margin-block: var(--space-2) 0;
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-
-/* ------------------------------------------------------------------ */
-/* U5: date scrubber. Mobile-first; every control >= 44px tall.        */
-/* ------------------------------------------------------------------ */
-
-.scrubber {
-  margin-block-start: var(--space-6);
-}
-
-.scrub-label {
-  display: block;
-  margin-block-end: var(--space-1);
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-
-.scrub-controls {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.scrub-controls button {
-  min-inline-size: 44px;
-  min-block-size: 44px;
-  padding-inline: var(--space-3);
-  font-size: var(--text-base);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  color: inherit;
-  cursor: pointer;
-}
-
-.scrub-controls button:hover {
-  background: color-mix(in oklab, var(--color-surface), var(--color-ink) 8%);
-}
-
-.scrub-slider {
-  flex: 1;
-  min-inline-size: 44px;
-  min-block-size: 44px;
-  accent-color: var(--color-sun);
-}
-
-.scrub-jump {
-  margin-block-start: var(--space-2);
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.scrub-pick-label {
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-
-.scrub-picker {
-  min-block-size: 44px;
-  min-inline-size: 44px;
-  padding-inline: var(--space-2);
-  font-size: var(--text-base);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-field);
-  color: inherit;
-}
-
-.scrub-status {
-  margin-block: var(--space-2) 0;
-  min-block-size: 1.25rem;
-  font-size: var(--text-sm);
-  color: var(--color-accent-ink);
-}
-
-/* ------------------------------------------------------------------ */
-/* U7 verdict panel                                                    */
-/* ------------------------------------------------------------------ */
-
-.verdict-panel {
-  margin-block-start: var(--space-6);
-  max-inline-size: 60ch;
-}
-
-.verdict-headline {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-lg);
-  font-weight: 600;
-  text-wrap: pretty;
-}
-
-.verdict-visibility {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--color-accent-ink);
-}
-
-.verdict-window {
-  margin: 0 0 var(--space-2);
-}
-
-.verdict-mornings {
-  margin: 0 0 var(--space-3);
-  padding-inline-start: var(--space-4);
-}
-
-.verdict-morning {
-  margin-block-end: var(--space-2);
-}
-
-.verdict-morning-flag {
-  display: inline-block;
-  margin-inline-end: 0.4rem;
-  padding-inline: 0.4rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--color-ink-muted);
-}
-
-.verdict-outlook,
-.verdict-climatology {
-  display: block;
-  margin: 0.15rem 0 0;
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-
-.verdict-climatology-label {
-  font-weight: 600;
-}
-
-.verdict-placeholder {
-  padding-inline: var(--space-1);
-  background: var(--color-mark-bg);
-  color: var(--color-ink);
-  font-weight: 600;
-}
-
-.verdict-feed {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-.verdict-feed-link {
-  color: var(--color-accent-ink);
-}
-
-.verdict-caveat {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
 }

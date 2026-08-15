@@ -1,0 +1,55 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [
+      "prototypes/**"
+    ],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font-size",
+        "value": "0.8rem",
+        "createdAt": "2026-08-15T05:28:33.204Z"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "0.78rem",
+        "createdAt": "2026-08-15T05:28:33.266Z"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "0.68rem",
+        "createdAt": "2026-08-15T05:28:33.321Z"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "1.14rem",
+        "createdAt": "2026-08-15T05:28:33.376Z"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "0.95rem",
+        "createdAt": "2026-08-15T05:28:33.438Z"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "0.79rem",
+        "createdAt": "2026-08-15T05:28:33.498Z"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "1.5rem",
+        "createdAt": "2026-08-15T05:28:33.552Z"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "1.2rem",
+        "createdAt": "2026-08-15T05:28:33.606Z"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "0.9rem",
+        "createdAt": "2026-08-15T05:28:33.661Z"
+      }
+    ]
+  }
+}

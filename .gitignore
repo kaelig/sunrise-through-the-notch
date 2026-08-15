@@ -47,3 +47,6 @@ playwright-report
 
 # Netlify CLI edge-runtime artifact
 deno.lock
+
+# Impeccable review captures (session artifacts)
+.impeccable/review

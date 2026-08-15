@@ -1,9 +1,11 @@
 /**
- * The date scrub control (R2, date-scrub Key Decision): an `input[type=range]`
- * snapped to whole days across the almanac span, prev/next-day buttons, and a
- * native `input[type=date]` for jumping straight to a date. Out-of-range
- * requests clamp to the almanac bounds and are announced through an aria-live
- * status region.
+ * The MORNING rail (R2, date-scrub Key Decision): an `input[type=range]`
+ * snapped to whole days across the almanac span, prev/next-day buttons, a
+ * native `input[type=date]` for jumping straight to a date, and optional
+ * Today / Best-morning jumps. The ten computed alignment windows render as
+ * ticks on the rail, so the mornings are visible from five years away.
+ * Out-of-range requests clamp to the almanac bounds and are announced through
+ * an aria-live status region.
  *
  * Keyboard behavior on the slider (Arrow/Home/End) is handled explicitly with
  * preventDefault so one keypress is exactly one day in every browser — and so
@@ -18,7 +20,21 @@ const dateFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
+/** "Wed, Sep 23" for the rail's compact readout. */
+const shortFormatter = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
 let scrubberInstanceCounter = 0;
+
+/** A window span for the rail's tick marks. */
+export interface ScrubberWindowTick {
+  firstDate: string;
+  lastDate: string;
+}
 
 export interface ScrubberOptions {
   /** First selectable date, YYYY-MM-DD (almanac start). */
@@ -29,6 +45,14 @@ export interface ScrubberOptions {
   initialDate: string;
   /** Called with the new YYYY-MM-DD after every user-driven change. */
   onDateChange: (date: string) => void;
+  /** Alignment windows drawn as ticks on the rail. */
+  windows?: readonly ScrubberWindowTick[];
+  /** Renders a "Today" jump when provided (today on the LA calendar). */
+  todayDate?: string;
+  /** Renders a "Best morning" jump resolving from the current date. */
+  resolveBestDate?: (currentDate: string) => string;
+  /** An extra rail (the light rail) rendered under the morning rail. */
+  extraRail?: HTMLElement;
 }
 
 export interface Scrubber {
@@ -42,6 +66,11 @@ export interface Scrubber {
 /** Human-readable form of a YYYY-MM-DD calendar date. */
 export function formatCalendarDate(date: string): string {
   return dateFormatter.format(dateAtNoonUtc(date));
+}
+
+/** Compact "Wed, Sep 23 2026" form for the rail readout. */
+export function formatShortDate(date: string): string {
+  return `${shortFormatter.format(dateAtNoonUtc(date))} ${date.slice(0, 4)}`;
 }
 
 function dateAtIndex(startDate: string, index: number): string {
@@ -71,14 +100,33 @@ export function createScrubber(options: ScrubberOptions): Scrubber {
   element.className = "scrubber";
 
   const status = document.createElement("p");
-  status.className = "scrub-status";
+  status.className = "scrub-status visually-hidden";
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
 
+  /* --- the morning rail --------------------------------------------- */
+  const rail = document.createElement("div");
+  rail.className = "rail rail--date";
+
   const sliderLabel = document.createElement("label");
   sliderLabel.htmlFor = sliderId;
-  sliderLabel.className = "scrub-label";
-  sliderLabel.textContent = "Sunrise date";
+  sliderLabel.className = "rail-label scrub-label";
+  sliderLabel.textContent = "Morning";
+
+  const track = document.createElement("div");
+  track.className = "rail-track";
+
+  const ticks = document.createElement("div");
+  ticks.className = "rail-ticks";
+  ticks.setAttribute("aria-hidden", "true");
+  for (const w of options.windows ?? []) {
+    const a = indexOfDate(startDate, w.firstDate) / lastIndex;
+    const b = indexOfDate(startDate, w.lastDate) / lastIndex;
+    const tick = document.createElement("i");
+    tick.style.left = `${(a * 100).toFixed(3)}%`;
+    tick.style.width = `${Math.max(0.35, (b - a) * 100).toFixed(3)}%`;
+    ticks.append(tick);
+  }
 
   const slider = document.createElement("input");
   slider.type = "range";
@@ -88,6 +136,15 @@ export function createScrubber(options: ScrubberOptions): Scrubber {
   slider.step = "1";
   slider.className = "scrub-slider";
 
+  track.append(ticks, slider);
+
+  const readout = document.createElement("output");
+  readout.className = "rail-read scrub-read";
+  readout.setAttribute("for", sliderId);
+
+  rail.append(sliderLabel, track, readout);
+
+  /* --- the jump row -------------------------------------------------- */
   const prev = document.createElement("button");
   prev.type = "button";
   prev.className = "scrub-prev";
@@ -103,7 +160,7 @@ export function createScrubber(options: ScrubberOptions): Scrubber {
   const pickerLabel = document.createElement("label");
   pickerLabel.htmlFor = pickerId;
   pickerLabel.className = "scrub-pick-label";
-  pickerLabel.textContent = "Jump to date";
+  pickerLabel.textContent = "Jump to";
 
   const picker = document.createElement("input");
   picker.type = "date";
@@ -125,6 +182,7 @@ export function createScrubber(options: ScrubberOptions): Scrubber {
     slider.value = String(index);
     slider.setAttribute("aria-valuetext", human);
     picker.value = date;
+    readout.textContent = formatShortDate(date);
   };
 
   const clampIndex = (candidate: number): number =>
@@ -204,15 +262,43 @@ export function createScrubber(options: ScrubberOptions): Scrubber {
     select(requested, true);
   });
 
-  const controls = document.createElement("div");
-  controls.className = "scrub-controls";
-  controls.append(prev, slider, next);
+  // Label and field stay one unit so narrow viewports never orphan the label.
+  const pick = document.createElement("span");
+  pick.className = "scrub-pick";
+  pick.append(pickerLabel, picker);
 
   const jump = document.createElement("div");
   jump.className = "scrub-jump";
-  jump.append(pickerLabel, picker);
+  jump.append(prev, next, pick);
 
-  element.append(sliderLabel, controls, jump, status);
+  if (options.todayDate !== undefined) {
+    const todayIndex = clampIndex(indexOfDate(startDate, options.todayDate));
+    const today = document.createElement("button");
+    today.type = "button";
+    today.className = "scrub-today";
+    today.textContent = "Today";
+    today.addEventListener("click", () => select(todayIndex, true));
+    jump.append(today);
+  }
+
+  const resolveBestDate = options.resolveBestDate;
+  if (resolveBestDate) {
+    const best = document.createElement("button");
+    best.type = "button";
+    best.className = "scrub-best";
+    best.textContent = "Best morning";
+    best.addEventListener("click", () =>
+      select(clampIndex(indexOfDate(startDate, resolveBestDate(dateAtIndex(startDate, index)))), true),
+    );
+    jump.append(best);
+  }
+
+  const rails = document.createElement("div");
+  rails.className = "rails";
+  rails.append(rail);
+  if (options.extraRail) rails.append(options.extraRail);
+
+  element.append(rails, jump, status);
 
   index = clampIndex(indexOfDate(startDate, initialDate));
   render();

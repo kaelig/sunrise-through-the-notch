@@ -175,12 +175,17 @@ test("scrubber is keyboard-only operable in focus order at 360px", async ({
     await page.keyboard.press("Tab");
     reachedScrubber =
       (await page.evaluate(() => document.activeElement?.className ?? "")) ===
-      "scrub-prev";
+      "scrub-slider";
   }
-  expect(reachedScrubber, "Tab reaches the scrubber prev button").toBe(true);
+  expect(reachedScrubber, "Tab reaches the morning rail's slider").toBe(true);
 
-  // prev button -> slider -> next button -> date picker.
-  for (const className of ["scrub-slider", "scrub-next", "scrub-picker"]) {
+  // morning rail -> light rail -> prev -> next -> date picker.
+  for (const className of [
+    "light-slider",
+    "scrub-prev",
+    "scrub-next",
+    "scrub-picker",
+  ]) {
     await page.keyboard.press("Tab");
     const focused = await page.evaluate(
       () => document.activeElement?.className ?? "",

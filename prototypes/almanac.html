@@ -1,0 +1,1994 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Goat Hill Sunrise Almanac — Sunrise Through the Notch</title>
+    <!--
+      PROTOTYPE B — "The Kitchen Almanac".
+      Self-contained by design: no build step, no imports from src/.
+      Fonts are loaded from Google Fonts for the prototype only; production
+      would self-host Archivo (variable wdth+wght) with font-display: swap.
+      Real data below: ridge profile from data/horizon.json (downsampled 0.05° -> 0.2°),
+      365 alignment scores / crossing times / crossing azimuths from data/almanac.json.
+      The sun's rise path is computed here from standard solar geometry; the
+      published crossing time and azimuth always come from the almanac.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* ============================================================
+         THE STOCK AND THE PLATES
+         Two-colour press logic: one black plate, one red plate, on
+         field-notice yellow stock. Nothing else prints.
+         ============================================================ */
+      :root {
+        --stock: #dad35f; /* field-notice yellow */
+        --stock-2: #cfc852; /* second pull, panels */
+        --stock-tint: #e3dd82; /* knockout tint, table zebra */
+        --ink: #14170a; /* black plate */
+        --ink-2: #4d5028; /* black plate, screened */
+        --ink-3: #7c7f4a; /* black plate, lightly screened — rules only */
+        --red: #9a2b10; /* red plate, text-safe */
+        --red-bright: #c1381a; /* red plate, graphics only */
+
+        --rule: 1px solid var(--ink);
+        --hair: 1px solid var(--ink-3);
+
+        --gap: 1.15rem;
+        --measure: 68ch;
+
+        color-scheme: light;
+        accent-color: var(--red);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+
+      body {
+        margin: 0;
+        background: var(--stock);
+        color: var(--ink);
+        font-family: "Archivo", "Helvetica Neue", sans-serif;
+        font-optical-sizing: auto;
+        font-size: clamp(0.95rem, 0.9rem + 0.25vw, 1.03rem);
+        line-height: 1.5;
+        font-variant-numeric: lining-nums;
+        overflow-x: hidden;
+      }
+
+      /* Paper tooth. Multiplied over everything so ink and stock share it. */
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 90;
+        pointer-events: none;
+        mix-blend-mode: multiply;
+        opacity: 0.5;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='t'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='180' height='180' filter='url(%23t)' opacity='0.42'/></svg>");
+      }
+
+      /* ---- browser surfaces: these ship with the design, not the browser ---- */
+      ::selection {
+        background: var(--red);
+        color: var(--stock);
+      }
+      :focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 6px var(--stock), 0 0 0 8px var(--red);
+      }
+      a {
+        color: var(--red);
+        text-decoration-thickness: 2px;
+        text-underline-offset: 0.18em;
+      }
+      a:hover {
+        background: var(--red);
+        color: var(--stock);
+        text-decoration-color: var(--stock);
+      }
+      input,
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        caret-color: var(--red);
+      }
+      @supports (scrollbar-color: red red) {
+        html {
+          scrollbar-color: var(--ink-2) var(--stock-2);
+          scrollbar-width: thin;
+        }
+      }
+
+      /* ============================================================
+         TYPE — one family, three widths. Archivo's wdth axis does the
+         work a whole type case used to: extended for the masthead,
+         normal for prose, condensed for the tabular columns.
+         ============================================================ */
+      .display {
+        font-stretch: 118%;
+        font-weight: 900;
+        text-transform: uppercase;
+        line-height: 0.9;
+        letter-spacing: -0.015em;
+        margin: 0;
+      }
+      .slug,
+      th,
+      .col,
+      .marg,
+      .fignum,
+      .flag,
+      .btn {
+        font-stretch: 74%;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+      }
+      .num {
+        font-variant-numeric: tabular-nums lining-nums;
+        font-feature-settings: "tnum" 1;
+      }
+      p {
+        margin: 0 0 0.7em;
+        max-width: var(--measure);
+      }
+      .prose-lead {
+        font-size: 1.06rem;
+      }
+
+      /* ============================================================
+         THE SHEET
+         ============================================================ */
+      .sheet {
+        max-width: 78rem;
+        margin: 0 auto;
+        padding: clamp(0.9rem, 3vw, 2.2rem) clamp(0.9rem, 3.5vw, 2.6rem)
+          4rem;
+        position: relative;
+      }
+
+      .skip {
+        position: absolute;
+        left: -9999px;
+        top: 0;
+        background: var(--ink);
+        color: var(--stock);
+        padding: 0.5rem 0.9rem;
+        z-index: 99;
+      }
+      .skip:focus {
+        left: 0.6rem;
+        top: 0.6rem;
+      }
+
+      /* Press furniture: crop marks and a registration target. */
+      .regmark {
+        position: absolute;
+        width: 26px;
+        height: 26px;
+        opacity: 0.85;
+      }
+      .regmark--tl {
+        top: 0.35rem;
+        left: 0.35rem;
+      }
+      .regmark--tr {
+        top: 0.35rem;
+        right: 0.35rem;
+      }
+
+      /* ---- masthead ---- */
+      .masthead {
+        border-top: 7px solid var(--ink);
+        padding-top: 0.55rem;
+        margin-top: 1.6rem;
+        position: relative;
+      }
+      .masthead h1 {
+        font-stretch: 118%;
+        font-weight: 900;
+        text-transform: uppercase;
+        line-height: 0.86;
+        letter-spacing: -0.02em;
+        font-size: clamp(2.1rem, 9.2vw, 5.4rem);
+        margin: 0;
+        max-width: 14ch;
+      }
+      .masthead h1 .thin {
+        display: block;
+        font-stretch: 92%;
+        font-weight: 500;
+        font-size: 0.42em;
+        letter-spacing: 0.01em;
+        margin-top: 0.22em;
+      }
+      .mast-rule {
+        border: 0;
+        border-top: 2px solid var(--ink);
+        border-bottom: 1px solid var(--ink);
+        height: 4px;
+        margin: 0.7rem 0 0;
+      }
+      .collar {
+        display: grid;
+        gap: 0.15rem 1.4rem;
+        grid-template-columns: 1fr;
+        padding: 0.45rem 0 0.5rem;
+        border-bottom: 3px solid var(--ink);
+      }
+      .marg {
+        font-size: 0.68rem;
+        color: var(--ink-2);
+        margin: 0;
+        max-width: none;
+      }
+      .marg b {
+        color: var(--ink);
+        font-weight: 700;
+      }
+
+      /* ---- the stamp: red plate, overprinted, deliberately badly inked ---- */
+      .stamp {
+        display: inline-block;
+        margin: 1rem 0 0;
+        transform: rotate(-6.5deg);
+        filter: url(#roughen);
+        mix-blend-mode: multiply;
+      }
+      .stamp-face {
+        border: 3px solid var(--red-bright);
+        outline: 1px solid var(--red-bright);
+        outline-offset: 3px;
+        color: var(--red-bright);
+        padding: 0.4rem 0.75rem 0.35rem;
+        text-align: center;
+        opacity: 0.88;
+        -webkit-mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='60'><filter id='m'><feTurbulence type='fractalNoise' baseFrequency='0.11' numOctaves='4'/><feColorMatrix type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.6 0 0 0 -0.28'/></filter><rect width='120' height='60' fill='white'/><rect width='120' height='60' filter='url(%23m)'/></svg>");
+        mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='60'><filter id='m'><feTurbulence type='fractalNoise' baseFrequency='0.11' numOctaves='4'/><feColorMatrix type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.6 0 0 0 -0.28'/></filter><rect width='120' height='60' fill='white'/><rect width='120' height='60' filter='url(%23m)'/></svg>");
+        -webkit-mask-size: 200% 200%;
+        mask-size: 200% 200%;
+      }
+      .stamp-face b {
+        display: block;
+        font-stretch: 88%;
+        font-weight: 900;
+        text-transform: uppercase;
+        font-size: clamp(1.15rem, 4.5vw, 1.7rem);
+        line-height: 1;
+        letter-spacing: 0.02em;
+      }
+      .stamp-face span {
+        display: block;
+        font-stretch: 74%;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        font-size: 0.62rem;
+        margin-top: 0.22rem;
+      }
+
+      /* ---- the notice the stamp stands for (this is the accessible copy) ---- */
+      .notice {
+        border-top: 2px solid var(--red);
+        border-bottom: 2px solid var(--red);
+        padding: 0.6rem 0 0.55rem;
+        margin: 1.1rem 0 1.6rem;
+      }
+      .notice p {
+        margin: 0;
+      }
+      .notice .slug {
+        color: var(--red);
+        font-size: 0.7rem;
+        display: block;
+        margin-bottom: 0.15rem;
+      }
+
+      /* ---- section furniture ---- */
+      section {
+        margin: 2.6rem 0 0;
+      }
+      .fighead {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.2rem 0.7rem;
+        border-bottom: 3px solid var(--ink);
+        padding-bottom: 0.3rem;
+        margin-bottom: 0.85rem;
+      }
+      .fignum {
+        font-size: 0.72rem;
+        background: var(--ink);
+        color: var(--stock);
+        padding: 0.13rem 0.42rem 0.1rem;
+      }
+      .fightitle {
+        font-stretch: 100%;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        font-size: clamp(1rem, 3.2vw, 1.22rem);
+        margin: 0;
+        flex: 1 1 12ch;
+      }
+      .fignote {
+        font-stretch: 74%;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        font-size: 0.66rem;
+        color: var(--ink-2);
+        margin: 0;
+        max-width: none;
+      }
+
+      /* ---- verdict ---- */
+      .verdict-head {
+        font-stretch: 112%;
+        font-weight: 900;
+        text-transform: uppercase;
+        line-height: 0.94;
+        letter-spacing: -0.015em;
+        font-size: clamp(1.55rem, 6.4vw, 3.1rem);
+        margin: 0 0 0.55rem;
+        max-width: 20ch;
+      }
+      .verdict-head em {
+        font-style: normal;
+        color: var(--red);
+      }
+      .verdict-sub {
+        max-width: 46ch;
+      }
+
+      /* ============================================================
+         FIG. 1 — THE YEAR STRIP
+         365 days of alignment as ruled ink. Rules below the window
+         threshold print on the black plate; rules above it print red.
+         ============================================================ */
+      .plot {
+        position: relative;
+      }
+      /* The strip is pure horizontal rules, so it takes a vertical stretch
+         without lying: on a phone that buys back the height the blooms need. */
+      .strip {
+        display: block;
+        width: 100%;
+        height: clamp(172px, 22.5vw, 246px);
+        overflow: visible;
+      }
+      .strip .rule-black {
+        stroke: var(--ink);
+        stroke-width: 2.3;
+      }
+      .strip .rule-red {
+        stroke: var(--red-bright);
+        stroke-width: 2.3;
+      }
+      .strip .axis {
+        stroke: var(--ink-3);
+        stroke-width: 1.2;
+      }
+      .strip .thresh {
+        stroke: var(--ink-2);
+        stroke-width: 1.4;
+        stroke-dasharray: 9 7;
+      }
+      .strip .baseline {
+        stroke: var(--ink);
+        stroke-width: 2.5;
+      }
+      /* Chart labels are HTML, not SVG text: the strip scales from 340px to
+         1100px and SVG text would shrink to 5px on a phone. */
+      .months {
+        display: grid;
+        margin-top: 0.15rem;
+      }
+      .months span {
+        font-stretch: 74%;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-size: 0.62rem;
+        color: var(--ink);
+        padding-left: 0.16em;
+        overflow: hidden;
+      }
+      .wlabs {
+        position: relative;
+        height: 1.65rem;
+      }
+      .wlab {
+        position: absolute;
+        bottom: 0;
+        left: var(--x);
+        transform: translateX(-50%);
+        font-stretch: 74%;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        font-size: 0.6rem;
+        color: var(--red);
+        white-space: nowrap;
+        text-align: center;
+      }
+      .wlab::after {
+        content: "";
+        display: block;
+        width: 1px;
+        height: 0.7rem;
+        margin: 0.1rem auto 0;
+        background: var(--red);
+      }
+      .plotarea {
+        position: relative;
+      }
+      /* the pointer is HTML, so the strip's vertical stretch never touches it */
+      .ptr {
+        position: absolute;
+        top: 0;
+        bottom: -9px;
+        left: var(--p, 0%);
+        width: 2px;
+        margin-left: -1px;
+        background: var(--red-bright);
+        pointer-events: none;
+      }
+      .ptr i {
+        position: absolute;
+        top: 0;
+        left: 50%;
+        margin-left: -9px;
+        width: 18px;
+        height: 15px;
+        background: var(--red-bright);
+        clip-path: polygon(0 0, 100% 0, 50% 100%);
+      }
+      .ylab {
+        position: absolute;
+        right: 0;
+        top: var(--y);
+        transform: translateY(-50%);
+        z-index: 1;
+        font-stretch: 74%;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        font-size: 0.6rem;
+        color: var(--ink-2);
+        background: var(--stock);
+        padding-left: 0.3em;
+      }
+
+      /* the press pass: black plate, then red, 180ms behind */
+      @media (prefers-reduced-motion: no-preference) {
+        .pass {
+          clip-path: inset(0 100% 0 0);
+          animation: press 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .pass--red {
+          animation-delay: 180ms;
+        }
+        @keyframes press {
+          to {
+            clip-path: inset(0 0 0 0);
+          }
+        }
+      }
+
+      /* ---- the scrub: a slide-rule cursor running the year ---- */
+      .scrub {
+        margin-top: 0.35rem;
+      }
+      .slidewrap {
+        margin-inline: -9px;
+      }
+      .scrub-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        background: transparent;
+        display: block;
+        margin: 0;
+        padding: 0;
+      }
+      .scrub-slider::-webkit-slider-runnable-track {
+        height: 30px;
+        background: linear-gradient(var(--ink), var(--ink)) center / 100% 3px
+          no-repeat;
+      }
+      .scrub-slider::-moz-range-track {
+        height: 30px;
+        background: linear-gradient(var(--ink), var(--ink)) center / 100% 3px
+          no-repeat;
+      }
+      .scrub-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 18px;
+        height: 30px;
+        border: 2px solid var(--ink);
+        background: var(--stock-tint)
+          linear-gradient(var(--red-bright), var(--red-bright)) center / 2px 100%
+          no-repeat;
+        cursor: ew-resize;
+      }
+      .scrub-slider::-moz-range-thumb {
+        width: 14px;
+        height: 26px;
+        border-radius: 0;
+        border: 2px solid var(--ink);
+        background: var(--stock-tint)
+          linear-gradient(var(--red-bright), var(--red-bright)) center / 2px 100%
+          no-repeat;
+        cursor: ew-resize;
+      }
+      /* the track is the full width of the sheet, so the focus ring belongs on
+         the cursor that actually moves */
+      .scrub-slider:focus-visible {
+        outline: none;
+        box-shadow: none;
+      }
+      .scrub-slider:focus-visible::-webkit-slider-thumb {
+        background-color: var(--stock);
+        box-shadow: 0 0 0 3px var(--stock), 0 0 0 6px var(--red);
+      }
+      .scrub-slider:focus-visible::-moz-range-thumb {
+        box-shadow: 0 0 0 3px var(--stock), 0 0 0 6px var(--red);
+      }
+
+      .scrub-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 0.5rem 0.9rem;
+        margin-top: 0.55rem;
+        padding-top: 0.55rem;
+        border-top: var(--hair);
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.16rem;
+      }
+      .field > .col {
+        font-size: 0.63rem;
+        color: var(--ink-2);
+      }
+      .btn {
+        font-size: 0.72rem;
+        background: var(--stock-tint);
+        color: var(--ink);
+        border: 2px solid var(--ink);
+        padding: 0.42rem 0.7rem 0.36rem;
+        cursor: pointer;
+        min-height: 44px;
+      }
+      .btn:hover {
+        background: var(--ink);
+        color: var(--stock);
+      }
+      .btn:active {
+        transform: translateY(1px);
+      }
+      .btn[disabled] {
+        cursor: not-allowed;
+        opacity: 1;
+        color: var(--ink-3);
+        border-color: var(--ink-3);
+        background: transparent;
+      }
+      .btn[disabled]:hover {
+        background: transparent;
+        color: var(--ink-3);
+      }
+      .datefield {
+        background: var(--stock-tint);
+        border: 2px solid var(--ink);
+        padding: 0.35rem 0.5rem;
+        min-height: 44px;
+        font-variant-numeric: tabular-nums;
+      }
+      .scrub-status {
+        flex: 1 1 100%;
+        font-stretch: 74%;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        font-size: 0.68rem;
+        color: var(--red);
+        margin: 0;
+        min-height: 1.1em;
+      }
+
+      /* ============================================================
+         FIG. 2 — THE EASTERN HORIZON, ENGRAVED
+         ============================================================ */
+      .ridge-grid {
+        display: grid;
+        gap: 1.3rem;
+        grid-template-columns: 1fr;
+      }
+      /* grid and flex children default to min-width:auto, which lets the wide
+         plate and the wide table push the whole sheet sideways */
+      .ridge-grid > *,
+      .verdict-notice > *,
+      .coupon > *,
+      .colophon > * {
+        min-width: 0;
+      }
+      .ridgefig {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: var(--rule);
+        background: var(--stock-tint);
+      }
+      .ridgefig .hachure {
+        stroke: var(--ink);
+        stroke-width: 1.15;
+      }
+      .ridgefig .crest {
+        stroke: var(--ink);
+        stroke-width: 3.2;
+        fill: none;
+      }
+      .ridgefig .crest-notch {
+        stroke: var(--red-bright);
+        stroke-width: 4.2;
+        fill: none;
+      }
+      .ridgefig .shoulder {
+        stroke: var(--ink-2);
+        stroke-width: 1.4;
+        stroke-dasharray: 7 5;
+      }
+      .ridgefig .track {
+        stroke: var(--red-bright);
+        stroke-width: 3;
+        fill: none;
+      }
+      .ridgefig .track-behind {
+        stroke: var(--red);
+        stroke-width: 2;
+        stroke-dasharray: 5 6;
+        fill: none;
+        opacity: 0.6;
+      }
+      .ridgefig .target {
+        stroke: var(--red-bright);
+        stroke-width: 2.4;
+        fill: none;
+      }
+      .ridgefig .target-core {
+        fill: var(--red-bright);
+      }
+      .ridgefig .collar-rule {
+        stroke: var(--ink);
+        stroke-width: 1.6;
+      }
+      .ridgefig .tick {
+        stroke: var(--ink);
+        stroke-width: 1.4;
+      }
+      .ridgefig .tick-minor {
+        stroke: var(--ink-2);
+        stroke-width: 1;
+      }
+      .ridgefig text {
+        font-family: "Archivo", sans-serif;
+        font-stretch: 74%;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        fill: var(--ink);
+        font-size: 15px;
+      }
+      .ridgefig .lab-red {
+        fill: var(--red);
+      }
+      .ridgefig .lab-dim {
+        fill: var(--ink-2);
+        font-size: 13px;
+      }
+      /* The figure is 1200 user units wide but as narrow as 340 CSS px on a
+         phone. Labels are sized in user units, so they get bumped there. */
+      /* On a phone the plate is wider than the sheet: it scrolls in its own
+         frame, opening centred on the notch, the way a folded map does. */
+      .plate {
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+      }
+      @media (max-width: 46rem) {
+        .ridgefig {
+          min-width: 680px;
+        }
+        .ridgefig text {
+          font-size: 26px;
+        }
+        .ridgefig .lab-dim {
+          font-size: 22px;
+        }
+      }
+      .scrollhint {
+        display: none;
+      }
+      @media (max-width: 46rem) {
+        .scrollhint {
+          display: block;
+        }
+        .wlab .w,
+        .ylab--top {
+          display: none;
+        }
+      }
+
+      .platenote {
+        font-size: 0.76rem;
+        color: var(--ink-2);
+        margin: 0.7rem 0 0;
+        padding-top: 0.5rem;
+        border-top: var(--hair);
+        max-width: 62ch;
+      }
+
+      /* ---- the day record: a ledger, not a card ---- */
+      .record {
+        border-top: 3px solid var(--ink);
+        padding-top: 0.5rem;
+      }
+      .record dl {
+        margin: 0;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0;
+      }
+      .record dt {
+        font-stretch: 74%;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        font-size: 0.66rem;
+        color: var(--ink-2);
+        padding: 0.34rem 0.9rem 0.34rem 0;
+        border-bottom: var(--hair);
+        white-space: nowrap;
+      }
+      .record dd {
+        margin: 0;
+        padding: 0.3rem 0;
+        border-bottom: var(--hair);
+        text-align: right;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .record dd.off {
+        color: var(--red);
+      }
+      .record .verdict-line {
+        margin: 0.7rem 0 0;
+        font-weight: 500;
+      }
+      .scale {
+        display: block;
+        margin-top: 0.2rem;
+        max-width: 16rem;
+      }
+      .record .col {
+        font-size: 0.62rem;
+        color: var(--ink-2);
+        margin: 0.9rem 0 0;
+      }
+      .scale rect.on {
+        fill: var(--ink);
+      }
+      .scale rect.hot {
+        fill: var(--red-bright);
+      }
+      .scale rect.off {
+        fill: none;
+        stroke: var(--ink-3);
+        stroke-width: 1;
+      }
+
+      /* ============================================================
+         TABLE I — THE MORNINGS
+         ============================================================ */
+      .tablewrap {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums lining-nums;
+      }
+      caption {
+        text-align: left;
+        font-stretch: 74%;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        font-size: 0.66rem;
+        color: var(--ink-2);
+        padding-bottom: 0.4rem;
+      }
+      th {
+        font-size: 0.63rem;
+        color: var(--ink);
+        text-align: right;
+        padding: 0.3rem 0.45rem;
+        border-bottom: 2.5px solid var(--ink);
+        white-space: nowrap;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+        padding-left: 0;
+      }
+      th:nth-child(2),
+      td:nth-child(2) {
+        text-align: left;
+      }
+      td {
+        padding: 0.36rem 0.45rem;
+        border-bottom: var(--hair);
+        text-align: right;
+        font-size: 0.86rem;
+        font-stretch: 88%;
+        white-space: nowrap;
+      }
+      tbody tr:nth-child(even) {
+        background: var(--stock-tint);
+      }
+      tbody tr.is-peak td {
+        font-weight: 800;
+      }
+      tbody tr.is-current td {
+        border-bottom-color: var(--red);
+        background: var(--stock);
+      }
+      tbody tr.is-current td:first-child {
+        box-shadow: inset 4px 0 0 var(--red-bright);
+        padding-left: 0.6rem;
+      }
+      .flag {
+        display: inline-block;
+        font-size: 0.6rem;
+        background: var(--red);
+        color: var(--stock);
+        padding: 0.1rem 0.32rem 0.06rem;
+      }
+      .flag--backup {
+        background: transparent;
+        color: var(--red);
+        box-shadow: inset 0 0 0 2px var(--red);
+      }
+      .bar {
+        display: inline-block;
+        width: 46px;
+        height: 7px;
+        margin-left: 0.4rem;
+        vertical-align: baseline;
+        background: linear-gradient(var(--ink-3), var(--ink-3)) left / 100% 1px
+          no-repeat;
+      }
+      .bar i {
+        display: block;
+        height: 7px;
+        background: var(--red-bright);
+      }
+      #windows td {
+        white-space: normal;
+        font-size: 0.78rem;
+      }
+      .footnotes {
+        margin-top: 0.7rem;
+        font-size: 0.78rem;
+        color: var(--ink-2);
+        max-width: var(--measure);
+      }
+      .footnotes p {
+        margin: 0 0 0.3em;
+      }
+      mark.placeholder {
+        background: transparent;
+        color: var(--red);
+        font-stretch: 74%;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        font-size: 0.72rem;
+        box-shadow: inset 0 0 0 2px var(--red);
+        padding: 0.08rem 0.3rem;
+        transform: rotate(-1.5deg);
+        display: inline-block;
+      }
+
+      /* ============================================================
+         THE TEAR-OFF — cut it out, pin it up, subscribe
+         ============================================================ */
+      .coupon {
+        border: 3px dashed var(--ink);
+        background: var(--stock-2);
+        padding: 1rem 1rem 1.1rem;
+        position: relative;
+        margin-top: 2.8rem;
+      }
+      .snip {
+        position: absolute;
+        top: -13px;
+        left: 1.1rem;
+        background: var(--stock);
+        padding: 0 0.35rem;
+      }
+      .coupon h2 {
+        font-stretch: 110%;
+        font-weight: 900;
+        text-transform: uppercase;
+        font-size: clamp(1.1rem, 4.4vw, 1.6rem);
+        letter-spacing: -0.01em;
+        margin: 0.25rem 0 0.5rem;
+      }
+      .feedrow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: stretch;
+        margin: 0.7rem 0 0.6rem;
+      }
+      .feedurl {
+        flex: 1 1 20ch;
+        background: var(--stock-tint);
+        border: 2px solid var(--ink);
+        padding: 0.5rem 0.6rem;
+        font-stretch: 80%;
+        font-size: 0.84rem;
+        word-break: break-all;
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+      }
+
+      /* ---- colophon ---- */
+      .colophon {
+        margin-top: 2.8rem;
+        border-top: 7px solid var(--ink);
+        padding-top: 0.7rem;
+        display: grid;
+        gap: 0.9rem;
+        grid-template-columns: 1fr;
+      }
+      .colophon p {
+        font-size: 0.74rem;
+        color: var(--ink-2);
+        max-width: 46ch;
+      }
+      .colophon .slug {
+        font-size: 0.66rem;
+        color: var(--ink);
+        display: block;
+        margin-bottom: 0.2rem;
+      }
+
+      /* ============================================================
+         WIDER SHEET
+         ============================================================ */
+      @media (min-width: 46rem) {
+        .collar {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        .masthead {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          align-items: start;
+          column-gap: 1.5rem;
+        }
+        .mast-rule,
+        .collar {
+          grid-column: 1 / -1;
+        }
+        .stamp {
+          margin-top: 0.4rem;
+          justify-self: end;
+        }
+        .verdict-notice {
+          display: grid;
+          grid-template-columns: 1.5fr 1fr;
+          gap: 1.6rem;
+          align-items: start;
+        }
+        .ridge-grid {
+          grid-template-columns: minmax(0, 2.05fr) minmax(16rem, 1fr);
+        }
+        .colophon {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        .coupon {
+          display: grid;
+          grid-template-columns: 1.1fr 1fr;
+          gap: 1.4rem 2rem;
+          align-items: start;
+        }
+        .coupon-head {
+          grid-column: 1 / -1;
+        }
+      }
+
+      /* ============================================================
+         PRINT — the whole point. Black ink on whatever stock the
+         neighbour has in the tray; the red plate stays red.
+         ============================================================ */
+      @media print {
+        @page {
+          margin: 12mm;
+        }
+        :root {
+          --stock: #fff;
+          --stock-2: #fff;
+          --stock-tint: #f2f2ea;
+          --ink: #000;
+          --ink-2: #3a3a30;
+          --ink-3: #8c8c80;
+        }
+        body::after,
+        .regmark,
+        .skip,
+        .slidewrap,
+        .no-print {
+          display: none !important;
+        }
+        .plate {
+          overflow-x: visible;
+        }
+        .pass {
+          clip-path: none !important;
+          animation: none !important;
+        }
+        .sheet {
+          max-width: none;
+          padding: 0;
+        }
+        section {
+          break-inside: avoid;
+        }
+        a {
+          text-decoration: none;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- filter used by the rubber stamp; carries no content -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <filter id="roughen">
+        <feTurbulence type="fractalNoise" baseFrequency="0.055" numOctaves="3" result="n" />
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </svg>
+
+    <a class="skip" href="#fig1">Skip to the year chart</a>
+
+    <div class="sheet">
+      <!-- press furniture -->
+      <svg class="regmark regmark--tl" viewBox="0 0 26 26" aria-hidden="true" focusable="false">
+        <circle cx="13" cy="13" r="8" fill="none" stroke="#14170a" stroke-width="1.2" />
+        <circle cx="13" cy="13" r="4" fill="none" stroke="#c1381a" stroke-width="1.2" />
+        <path d="M13 0v26M0 13h26" stroke="#14170a" stroke-width="0.9" />
+      </svg>
+      <svg class="regmark regmark--tr" viewBox="0 0 26 26" aria-hidden="true" focusable="false">
+        <path d="M13 0v9M13 17v9M0 13h9M17 13h9" stroke="#14170a" stroke-width="1.2" />
+        <rect x="8" y="8" width="10" height="10" fill="none" stroke="#c1381a" stroke-width="1.2" />
+      </svg>
+
+      <header class="masthead">
+        <h1>
+          Sunrise Through&nbsp;the Notch
+          <span class="thin">Goat Hill Almanac &middot; Edition 2026</span>
+        </h1>
+
+        <div class="stamp">
+          <div class="stamp-face">
+            <b>Unverified</b>
+            <span>Geometry &middot; F3 pending</span>
+          </div>
+        </div>
+
+        <hr class="mast-rule" />
+
+        <div class="collar">
+          <p class="marg num">
+            <b>Viewpoint</b> 47.70765&deg;&nbsp;N, 122.22206&deg;&nbsp;W &middot; eye 92&nbsp;m
+          </p>
+          <p class="marg num">
+            <b>Ridge</b> approx. 42&nbsp;km east &middot; surveyed arc 60&deg;&ndash;120&deg;
+          </p>
+          <p class="marg num">
+            <b>Notch 091</b> 80.95&deg;&ndash;104.40&deg; &middot; centre 90.65&deg; &middot; width 23.45&deg;
+          </p>
+          <p class="marg num"><b>Sheet</b> 1 of 1 &middot; scored 0&ndash;100, window threshold 50</p>
+          <p class="marg num"><b>Almanac</b> generated 14 Aug 2026, 23:21 UTC</p>
+          <p class="marg num"><b>Times</b> America/Los_Angeles &middot; 24-hour</p>
+        </div>
+      </header>
+
+      <div class="verdict-notice">
+        <section aria-labelledby="verdict-h" style="margin-top: 1.6rem">
+          <h2 id="verdict-h" class="verdict-head">
+            Next window opens <em>Saturday 12 September</em>, and runs 21 mornings
+            to 2 October.
+          </h2>
+          <p class="prose-lead verdict-sub">
+            Alignment peaks on <strong>Wednesday 23 September</strong>, when the
+            sun clears the ridge at 07:02 almost dead centre in the notch. The
+            September window is 29 days out &mdash; past any forecast, so pick a
+            morning now and check the sky the night before.
+          </p>
+        </section>
+
+        <aside class="notice" role="note" aria-label="Geometry validation notice">
+          <span class="slug">Not yet field-checked</span>
+          <p>
+            The notch drawn on this sheet is the computed best guess and has not
+            been confirmed against the real view east. Every time and azimuth
+            below moves if the confirmed notch differs.
+            <a href="../candidates.html">Review the notch candidates</a>.
+          </p>
+        </aside>
+      </div>
+
+      <!-- ================= FIG. 1 — THE YEAR ================= -->
+      <section id="fig1" aria-labelledby="fig1-h">
+        <div class="fighead">
+          <span class="fignum">Fig. 1</span>
+          <h2 class="fightitle" id="fig1-h">The year in ink</h2>
+          <p class="fignote num">
+            365 mornings &middot; one rule per 4 points &middot; red above threshold 50
+          </p>
+        </div>
+
+        <div class="plot">
+          <div class="wlabs" aria-hidden="true">
+            <span class="wlab" style="--x: 21.5%">March<span class="w"> window</span></span>
+            <span class="wlab" style="--x: 72.3%">September<span class="w"> window</span></span>
+          </div>
+
+          <div class="plotarea">
+            <span class="ylab ylab--top" style="--y: 12.2%" aria-hidden="true"
+              >Alignment 100</span
+            >
+            <span class="ylab" style="--y: 52.9%" aria-hidden="true">Threshold 50</span>
+
+            <svg
+              class="strip"
+              id="strip"
+              viewBox="0 0 1095 246"
+              preserveAspectRatio="none"
+              role="img"
+              aria-labelledby="strip-title strip-desc"
+            >
+              <title id="strip-title">
+                Alignment score for every morning of 2026
+              </title>
+              <desc id="strip-desc">
+                A ruled ink chart of all 365 mornings. The score sits at zero for
+                most of the year and blooms into two dense masses: 11 to 30 March
+                and 12 September to 2 October, the two alignment windows.
+              </desc>
+            </svg>
+
+            <div class="ptr" id="ptr" aria-hidden="true"><i></i></div>
+          </div>
+
+          <div class="months" id="months" aria-hidden="true"></div>
+
+          <div class="slidewrap">
+            <label class="col" for="scrub" style="position: absolute; left: -9999px"
+              >Sunrise date</label
+            >
+            <input
+              class="scrub-slider"
+              id="scrub"
+              type="range"
+              min="0"
+              max="364"
+              step="1"
+              value="225"
+            />
+          </div>
+        </div>
+
+        <div class="scrub-row no-print">
+          <button class="btn" type="button" id="prev">&minus; Day</button>
+          <button class="btn" type="button" id="next">+ Day</button>
+          <div class="field">
+            <label class="col" for="pick">Jump to date</label>
+            <input class="datefield num" id="pick" type="date" min="2026-01-01" max="2026-12-31" />
+          </div>
+          <button class="btn" type="button" id="topeak">Go to peak morning</button>
+          <p class="scrub-status" id="status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- ================= FIG. 2 — THE HORIZON ================= -->
+      <section aria-labelledby="fig2-h">
+        <div class="fighead">
+          <span class="fignum">Fig. 2</span>
+          <h2 class="fightitle" id="fig2-h">The eastern horizon from Goat Hill</h2>
+          <p class="fignote num">
+            Vertical exaggeration &times;7.15 &middot; elevation above horizontal
+            &middot; azimuth in degrees from north, east is 90&deg;
+          </p>
+        </div>
+
+        <div class="ridge-grid">
+          <div>
+            <div class="plate" id="plate">
+              <svg
+                class="ridgefig"
+                id="ridge"
+                viewBox="0 0 1200 408"
+                role="img"
+                aria-labelledby="ridge-title"
+              >
+                <title id="ridge-title">
+                  Engraved profile of the Cascade ridge east of Goat Hill, with the
+                  notch marked and the sun's rise path for the selected morning.
+                </title>
+              </svg>
+            </div>
+            <p class="fignote scrollhint" style="margin-top: 0.4rem">
+              Plate scrolls sideways &mdash; 60&deg; to 120&deg; of true azimuth
+            </p>
+            <p class="platenote">
+              Profile sampled every 0.05&deg; of azimuth from AWS Terrarium
+              elevation tiles and engraved at 0.2&deg;. The red segment of the
+              crest is the notch aperture; the dashed track is the sun still
+              behind the ridge. Published crossing time and azimuth come from the
+              almanac, not from this drawing.
+            </p>
+          </div>
+
+          <div class="record">
+            <dl id="record"></dl>
+            <p class="verdict-line" id="record-line"></p>
+            <p class="col" id="scale-cap"></p>
+            <svg
+              class="scale"
+              id="scale"
+              viewBox="0 0 260 22"
+              role="img"
+              aria-labelledby="scale-cap"
+            ></svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TABLE I — THE MORNINGS ================= -->
+      <section aria-labelledby="tab1-h">
+        <div class="fighead">
+          <span class="fignum">Table I</span>
+          <h2 class="fightitle" id="tab1-h">Mornings of the September window</h2>
+          <p class="fignote num">12 Sep &ndash; 2 Oct 2026 &middot; times Pacific</p>
+        </div>
+
+        <div class="tablewrap">
+          <table>
+            <caption>
+              Sun clears the computed ridge line at the crossing azimuth &mdash;
+              not flat-horizon almanac sunrise.
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Morning</th>
+                <th scope="col">Flag</th>
+                <th scope="col">Clears ridge</th>
+                <th scope="col">Azimuth</th>
+                <th scope="col">Off centre</th>
+                <th scope="col">Alignment</th>
+                <th scope="col">Outlook</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+
+        <p class="fignote scrollhint" style="margin-top: 0.5rem">
+          Table scrolls sideways &mdash; azimuth, offset and outlook
+        </p>
+
+        <div class="footnotes">
+          <p>
+            <strong>Climatology:</strong>
+            <mark class="placeholder">Placeholder</mark> &mdash; the clear-morning
+            share for this window is not yet computed. The owner fills
+            <span class="num">config/climatology.json</span> offline; until then
+            no figure is printed here, because a made-up one would be worse than
+            none.
+          </p>
+          <p>
+            &dagger; Every morning in this window falls beyond the 10-day forecast
+            horizon, so no visibility figure is published for it yet. Forecast,
+            climatology and placeholder are three different things and this sheet
+            never blurs them.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================= THE TEAR-OFF ================= -->
+      <section class="coupon" aria-labelledby="coupon-h">
+        <svg class="snip" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false">
+          <path d="M4 4l13 13M4 22L17 9" stroke="#14170a" stroke-width="1.6" fill="none" />
+          <circle cx="20.5" cy="19.5" r="3.2" fill="none" stroke="#14170a" stroke-width="1.6" />
+          <circle cx="20.5" cy="6.5" r="3.2" fill="none" stroke="#14170a" stroke-width="1.6" />
+        </svg>
+
+        <div class="coupon-head">
+          <span class="slug" style="font-size: 0.66rem; color: var(--ink-2)"
+            >Cut along the dashed line &middot; pin to the fridge</span
+          >
+          <h2 id="coupon-h">Let your calendar do the waking</h2>
+        </div>
+
+        <div>
+          <p>
+            Every window morning, with its ridge-crossing time, lands in your own
+            calendar. No account, no e-mail list, no notifications from us.
+          </p>
+          <div class="feedrow">
+            <span class="feedurl num" id="feedurl"
+              >https://sunrise-through-the-notch.netlify.app/calendar.ics</span
+            >
+            <button class="btn no-print" type="button" id="copy">Copy address</button>
+          </div>
+          <p class="fignote" style="color: var(--ink-2)">
+            Paste it into your calendar app's &ldquo;subscribe by URL&rdquo; option.
+          </p>
+        </div>
+
+        <div>
+          <p class="fignote" style="margin-bottom: 0.5rem">Next four windows</p>
+          <table>
+            <tbody id="windows"></tbody>
+          </table>
+          <button class="btn no-print" type="button" id="print" style="margin-top: 0.9rem">
+            Print this sheet
+          </button>
+        </div>
+      </section>
+
+      <footer class="colophon">
+        <p>
+          <span class="slug">The caveat</span>
+          Predictions cover the shared distant horizon; every viewer still needs
+          their own unobstructed line of sight due east. A tree, a roof or a
+          neighbour's cedar hedge beats any of the geometry on this sheet.
+        </p>
+        <p>
+          <span class="slug">Sources</span>
+          Terrain from AWS Terrarium elevation tiles, sampled along the sightline
+          and reduced to a 1,201-point horizon profile at 0.05&deg;. Sun position
+          computed; the ridge-crossing time and azimuth printed here are the
+          almanac's, not the drawing's. Live cloud cover is sampled over the
+          ridge itself, and merged only into mornings inside the forecast horizon.
+        </p>
+        <p>
+          <span class="slug">Standing notice</span>
+          One fixed viewpoint serves the whole hill &mdash; everyone on Goat Hill
+          sees the alignment within a fraction of a degree. Nothing on this sheet
+          is stored about you, and the site is not indexed. It travels by shared
+          link and by kitchen wall.
+        </p>
+      </footer>
+    </div>
+
+    <script>
+      /* =========================================================
+         REAL DATA (extracted from the repo, not invented)
+         S — alignment score per day, 2026-01-01 .. 2026-12-31
+         T — ridge-crossing time, minutes after local midnight
+         A — ridge-crossing azimuth, degrees x100
+         R — horizon profile, 301 elevations, az 60deg step 0.2deg
+         ========================================================= */
+      const S = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,7,13,20,26,30,33,38,44,48,53,59,64,68,73,79,83,86,99,96,93,90,88,83,77,71,66,62,56,52,45,41,37,32,29,26,21,18,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,21,25,28,32,36,39,44,51,55,60,65,69,75,81,85,89,92,95,98,91,84,81,75,70,66,62,57,51,47,41,37,32,28,24,16,10,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+      const T = [490,490,489,489,489,489,489,488,488,487,487,486,486,485,484,484,483,482,481,480,479,478,477,476,475,473,472,471,470,468,467,465,465,463,461,460,458,457,456,454,452,451,448,448,446,444,441,440,439,437,435,433,432,429,429,427,424,423,421,420,418,415,412,409,408,407,464,462,460,459,456,454,453,451,448,446,446,438,437,436,435,435,433,430,428,426,424,422,420,417,415,414,412,411,410,408,407,404,401,399,398,396,393,392,389,387,386,384,383,380,379,376,374,372,371,369,366,365,363,362,361,359,357,356,355,353,351,350,349,348,345,345,342,341,340,339,338,337,336,335,334,333,332,331,330,330,329,328,327,327,326,325,325,324,324,323,323,322,322,322,322,321,321,321,321,321,321,321,321,321,321,322,322,322,322,323,323,324,324,325,325,326,326,327,328,328,329,330,331,331,332,333,334,335,336,337,338,339,340,341,342,343,344,346,346,347,348,350,351,352,353,355,356,358,359,360,361,362,364,365,366,368,369,370,371,372,373,375,377,378,379,381,383,384,386,387,388,389,391,393,393,395,398,398,399,401,404,404,405,406,406,407,408,409,412,413,414,415,416,418,421,421,422,422,422,422,427,430,430,433,434,435,435,436,439,440,441,443,444,445,446,449,451,453,454,456,456,457,460,461,462,464,465,467,468,470,471,471,474,476,477,478,480,482,423,425,427,428,430,431,433,435,436,438,439,441,443,444,445,448,449,450,452,453,455,456,458,459,461,462,463,465,466,467,469,470,471,472,473,475,476,477,478,479,480,481,482,482,483,484,485,485,486,487,487,488,488,488,489,489,489,489,490,490,490];
+      const AZ = [12666,12651,12634,12616,12597,12577,12555,12533,12509,12484,12458,12430,12402,12372,12342,12310,12278,12244,12210,12174,12138,12100,12062,12023,11986,11928,11895,11857,11817,11762,11719,11664,11632,11571,11522,11488,11431,11391,11340,11280,11236,11181,11120,11084,11022,10979,10900,10860,10812,10762,10699,10643,10599,10525,10494,10450,10362,10317,10274,10220,10158,10082,10005,9937,9888,9846,9787,9727,9669,9618,9541,9487,9442,9379,9314,9261,9231,9058,9023,8987,8951,8919,8865,8797,8722,8670,8615,8553,8508,8425,8371,8324,8273,8233,8197,8142,8100,8022,7953,7900,7861,7792,7730,7683,7618,7559,7515,7458,7420,7355,7309,7239,7177,7130,7084,7033,6970,6926,6880,6830,6799,6750,6699,6655,6619,6567,6520,6480,6454,6412,6349,6320,6262,6226,6196,6153,6121,6090,6060,6031,5995,5963,5932,5901,5872,5844,5816,5790,5765,5740,5717,5694,5673,5652,5633,5615,5597,5581,5566,5552,5539,5528,5517,5507,5499,5492,5485,5480,5477,5474,5472,5472,5473,5475,5478,5482,5487,5494,5501,5510,5520,5531,5543,5556,5571,5586,5602,5620,5639,5658,5679,5700,5723,5747,5771,5797,5824,5851,5880,5909,5939,5970,6003,6044,6063,6093,6130,6168,6200,6236,6270,6326,6353,6416,6457,6483,6527,6570,6622,6659,6701,6753,6801,6832,6882,6927,6972,7034,7084,7130,7176,7237,7307,7353,7418,7455,7511,7553,7614,7676,7720,7785,7854,7892,7944,8011,8088,8134,8182,8224,8265,8315,8353,8411,8488,8543,8594,8655,8700,8777,8847,8893,8938,8974,9008,9043,9165,9250,9292,9364,9417,9466,9512,9565,9641,9688,9754,9807,9866,9908,9961,10045,10117,10176,10232,10289,10327,10381,10464,10502,10546,10608,10655,10714,10773,10828,10869,10905,10984,11033,11089,11128,11189,11239,11284,11345,11394,11433,11492,11524,11574,11633,11665,11719,11762,11817,11857,11894,11928,11985,12022,12060,12098,12136,12172,12207,12242,12275,12308,12339,12370,12399,12427,12455,12481,12506,12530,12553,12574,12595,12614,12632,12648,12664,12678,12691,12702,12713,12722,12729,12736,12741,12744,12746,12747,12747,12745,12742,12738,12732,12725,12716,12707,12695,12683];
+      const R = [1.365,1.42,1.443,1.362,1.325,1.268,1.295,1.281,1.291,1.291,1.283,1.256,1.262,1.235,1.252,1.29,1.376,1.319,1.28,1.366,1.413,1.42,1.489,1.418,1.351,1.369,1.326,1.339,1.361,1.399,1.412,1.414,1.368,1.35,1.334,1.338,1.254,1.366,1.351,1.376,1.4,1.317,1.254,1.306,1.306,1.276,1.285,1.236,1.244,1.271,1.274,1.335,1.343,1.347,1.374,1.393,1.37,1.38,1.343,1.313,1.394,1.391,1.409,1.417,1.42,1.566,1.506,1.53,1.517,1.563,1.623,1.612,1.544,1.489,1.493,1.516,1.501,1.423,1.46,1.462,1.505,1.498,1.514,1.555,1.594,1.545,1.509,1.554,1.64,1.599,1.585,1.634,1.751,1.708,1.622,1.578,1.605,1.567,1.588,1.61,1.674,1.662,1.714,1.694,1.819,1.848,1.791,1.742,1.709,1.698,1.719,1.631,1.545,1.5,1.37,1.373,1.393,1.274,1.28,1.308,1.257,1.276,1.258,1.295,1.37,1.436,1.396,1.438,1.321,1.392,1.379,1.378,1.369,1.407,1.334,1.299,1.315,1.382,1.419,1.467,1.443,1.421,1.502,1.539,1.486,1.471,1.484,1.354,1.196,1.167,1.044,0.926,0.828,0.719,0.764,0.995,1.077,1.225,1.314,1.404,1.398,1.641,1.613,1.423,1.423,1.401,1.365,1.463,1.547,1.41,1.435,1.506,1.466,1.44,1.366,1.333,1.324,1.305,1.277,1.336,1.358,1.453,1.432,1.394,1.373,1.356,1.387,1.395,1.417,1.414,1.368,1.356,1.421,1.399,1.356,1.264,1.237,1.203,1.228,1.251,1.286,1.363,1.447,1.453,1.434,1.522,1.567,1.569,1.595,1.582,1.573,1.623,1.549,1.647,1.59,1.598,1.468,1.384,1.398,1.416,1.461,1.482,1.656,1.627,1.596,1.503,1.38,1.393,1.4,1.444,1.494,1.424,1.414,1.414,1.384,1.41,1.437,1.452,1.472,1.466,1.464,1.431,1.492,1.394,1.338,1.297,1.419,1.503,1.507,1.491,1.47,1.41,1.439,1.439,1.482,1.419,1.356,1.344,1.378,1.43,1.501,1.51,1.446,1.434,1.412,1.426,1.46,1.486,1.448,1.492,1.485,1.481,1.405,1.443,1.478,1.518,1.408,1.351,1.383,1.408,1.414,1.459,1.484,1.428,1.416,1.526,1.474,1.481,1.476,1.463,1.489,1.545,1.563,1.523,1.508,1.518,1.47,1.441,1.484,1.544,1.536];
+
+      const NOTCH = { left: 80.95, right: 104.4, centre: 90.65 };
+      const AZ0 = 60,
+        AZSTEP = 0.2,
+        AZEND = 120;
+      const THRESHOLD = 50;
+      const TODAY = 225; // 2026-08-14
+      const PEAK = 265; // 2026-09-23
+      const WIN = { first: 254, last: 274 }; // 12 Sep .. 2 Oct
+      const WINDOWS = [
+        ["11–30 March 2026", "19 March", 20],
+        ["12 September – 2 October 2026", "23 September", 21],
+        ["11–30 March 2027", "19 March", 20],
+        ["13 September – 2 October 2027", "23 September", 20],
+      ];
+
+      const MONTHS = [
+        "Jan","Feb","Mar","Apr","May","Jun",
+        "Jul","Aug","Sep","Oct","Nov","Dec",
+      ];
+      const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const SVGNS = "http://www.w3.org/2000/svg";
+
+      const dayStarts = (() => {
+        const out = [];
+        let n = 0;
+        for (let m = 0; m < 12; m++) {
+          out.push(n);
+          n += new Date(Date.UTC(2026, m + 1, 0)).getUTCDate();
+        }
+        return out;
+      })();
+
+      const dateAt = (i) => new Date(Date.UTC(2026, 0, 1 + i));
+      const iso = (i) => dateAt(i).toISOString().slice(0, 10);
+      const shortDate = (i) => {
+        const d = dateAt(i);
+        return DOW[d.getUTCDay()] + " " + d.getUTCDate() + " " + MONTHS[d.getUTCMonth()];
+      };
+      const longDate = (i) => {
+        const d = dateAt(i);
+        return (
+          DOW[d.getUTCDay()] + " " + d.getUTCDate() + " " +
+          ["January","February","March","April","May","June","July","August",
+            "September","October","November","December"][d.getUTCMonth()] + " 2026"
+        );
+      };
+      const clock = (mins) =>
+        mins < 0
+          ? "—"
+          : String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
+      const azOf = (i) => (AZ[i] < 0 ? null : AZ[i] / 100);
+
+      function el(tag, attrs, text) {
+        const n = document.createElementNS(SVGNS, tag);
+        for (const k in attrs) n.setAttribute(k, attrs[k]);
+        if (text !== undefined) n.textContent = text;
+        return n;
+      }
+
+      /* ---------- horizon profile ---------- */
+      function elevAt(az) {
+        if (az <= AZ0) return R[0];
+        if (az >= AZEND) return R[R.length - 1];
+        const f = (az - AZ0) / AZSTEP;
+        const i = Math.floor(f);
+        const t = f - i;
+        return R[i] + (R[Math.min(i + 1, R.length - 1)] - R[i]) * t;
+      }
+
+      /* =========================================================
+         FIG. 1 — THE YEAR STRIP
+         ========================================================= */
+      const STRIP_W = 1095,
+        BASE = 230,
+        COL = 3,
+        STEP_Y = 8;
+
+      function buildStrip() {
+        const svg = document.getElementById("strip");
+        const g = document.createDocumentFragment();
+
+        // score axis, drawn first so the ink prints over it
+        for (const v of [50, 100]) {
+          g.appendChild(
+            el("line", {
+              class: v === 50 ? "thresh" : "axis",
+              x1: 0, x2: STRIP_W, y1: BASE - v * 2, y2: BASE - v * 2,
+            })
+          );
+        }
+
+        // the two plates
+        let black = "", red = "";
+        for (let i = 0; i < 365; i++) {
+          const x = i * COL;
+          const rules = Math.floor(S[i] / 4);
+          for (let k = 0; k <= rules; k++) {
+            const seg = "M" + x + " " + (BASE - k * STEP_Y) + "h2.4";
+            if (k <= 12) black += seg;
+            else red += seg;
+          }
+        }
+        g.appendChild(el("path", { class: "rule-black pass", d: black }));
+        g.appendChild(el("path", { class: "rule-red pass pass--red", d: red }));
+        g.appendChild(el("line", { class: "baseline", x1: 0, x2: STRIP_W, y1: BASE, y2: BASE }));
+
+        // month ticks below the baseline; the labels themselves are HTML
+        const months = document.getElementById("months");
+        const cols = [];
+        for (let m = 0; m < 12; m++) {
+          const x = dayStarts[m] * COL;
+          g.appendChild(el("line", { class: "axis", x1: x, x2: x, y1: BASE, y2: BASE + 9 }));
+          const next = m === 11 ? 365 : dayStarts[m + 1];
+          cols.push(next - dayStarts[m] + "fr");
+          const s = document.createElement("span");
+          s.textContent = MONTHS[m];
+          months.appendChild(s);
+        }
+        months.style.gridTemplateColumns = cols.join(" ");
+
+        svg.appendChild(g);
+      }
+
+      function movePointer(i) {
+        document.getElementById("ptr").style.setProperty(
+          "--p",
+          (((i * COL + 1.2) / STRIP_W) * 100).toFixed(3) + "%"
+        );
+      }
+
+      /* =========================================================
+         FIG. 2 — THE ENGRAVED HORIZON
+         Domain matches the shipped silhouette: az 60–120, elevation
+         -0.3 to 4.0 degrees, giving a true vertical exaggeration of 3.91.
+         ========================================================= */
+      const RW = 1200, PLOT_H = 336, RH = 408;
+      const EMIN = 0.35, EMAX = 2.7;
+      const xOf = (az) => ((az - AZ0) / (AZEND - AZ0)) * RW;
+      const yOf = (e) => ((EMAX - e) / (EMAX - EMIN)) * PLOT_H;
+
+      let sunLayer;
+
+      function buildRidge() {
+        const svg = document.getElementById("ridge");
+        const g = document.createDocumentFragment();
+
+        // terrain mass
+        let d = "M0 " + yOf(R[0]).toFixed(1);
+        for (let i = 1; i < R.length; i++) {
+          d += "L" + xOf(AZ0 + i * AZSTEP).toFixed(1) + " " + yOf(R[i]).toFixed(1);
+        }
+        const crestPath = d;
+        d += "L" + RW + " " + PLOT_H + "L0 " + PLOT_H + "Z";
+
+        const defs = el("defs", {});
+        const clip = el("clipPath", { id: "terrainClip" });
+        clip.appendChild(el("path", { d: d }));
+        defs.appendChild(clip);
+        g.appendChild(defs);
+
+        // engraved mass: horizontal rules, dense at the crest, opening downward
+        let hach = "";
+        let y = yOf(1.95),
+          s = 2.4;
+        while (y < PLOT_H + 4) {
+          hach += "M0 " + y.toFixed(1) + "h" + RW;
+          s *= 1.062;
+          y += s;
+        }
+        g.appendChild(el("path", { class: "hachure", d: hach, "clip-path": "url(#terrainClip)" }));
+
+        // shoulders
+        for (const az of [NOTCH.left, NOTCH.right]) {
+          g.appendChild(
+            el("line", { class: "shoulder", x1: xOf(az), x2: xOf(az), y1: 46, y2: yOf(elevAt(az)) })
+          );
+        }
+        g.appendChild(
+          el("path", {
+            class: "shoulder",
+            d: "M" + xOf(NOTCH.left) + " 46h" + (xOf(NOTCH.right) - xOf(NOTCH.left)),
+          })
+        );
+        g.appendChild(
+          el(
+            "text",
+            { x: (xOf(NOTCH.left) + xOf(NOTCH.right)) / 2, y: 36, "text-anchor": "middle", class: "lab-red" },
+            "Notch 091 — 80.95° to 104.40°"
+          )
+        );
+
+        // the crest: black plate everywhere, red plate across the aperture
+        g.appendChild(el("path", { class: "crest", d: crestPath }));
+        let dn = "";
+        for (let i = 0; i < R.length; i++) {
+          const az = AZ0 + i * AZSTEP;
+          if (az < NOTCH.left - AZSTEP || az > NOTCH.right + AZSTEP) continue;
+          dn += (dn ? "L" : "M") + xOf(az).toFixed(1) + " " + yOf(R[i]).toFixed(1);
+        }
+        g.appendChild(el("path", { class: "crest-notch", d: dn }));
+
+        // elevation gauge, left margin
+        for (const e of [1, 1.5, 2, 2.5]) {
+          g.appendChild(el("line", { class: "tick-minor", x1: 0, x2: 14, y1: yOf(e), y2: yOf(e) }));
+          g.appendChild(el("text", { x: 20, y: yOf(e) - 5, class: "lab-dim" }, e.toFixed(1) + "°"));
+        }
+
+        // sun layer redrawn on every scrub
+        sunLayer = el("g", { id: "sun" });
+        g.appendChild(sunLayer);
+
+        // collar: azimuth scale
+        g.appendChild(el("line", { class: "collar-rule", x1: 0, x2: RW, y1: PLOT_H, y2: PLOT_H }));
+        for (let az = 60; az <= 120; az += 2) {
+          const major = az % 10 === 0;
+          g.appendChild(
+            el("line", {
+              class: major ? "tick" : "tick-minor",
+              x1: xOf(az), x2: xOf(az),
+              y1: PLOT_H, y2: PLOT_H + (major ? 13 : 7),
+            })
+          );
+          if (major) {
+            g.appendChild(
+              el(
+                "text",
+                {
+                  x: az === 60 ? 4 : az === 120 ? RW - 4 : xOf(az),
+                  y: PLOT_H + 34,
+                  "text-anchor": az === 60 ? "start" : az === 120 ? "end" : "middle",
+                },
+                az + "°"
+              )
+            );
+          }
+        }
+
+        svg.appendChild(g);
+      }
+
+      /* ---- sun geometry: shape computed here, position from the almanac ---- */
+      const RAD = Math.PI / 180;
+      const PHI = 47.70765 * RAD;
+
+      function sunSamples(i) {
+        const decl = 23.44 * RAD * Math.sin(((2 * Math.PI) / 365.24) * (i + 1 - 80.5));
+        const out = [];
+        for (let H = -125; H <= -45; H += 0.4) {
+          const h = H * RAD;
+          const alt = Math.asin(Math.sin(decl) * Math.sin(PHI) + Math.cos(decl) * Math.cos(PHI) * Math.cos(h)) / RAD;
+          if (alt < -1.2 || alt > 3.2) continue;
+          const a =
+            Math.atan2(Math.sin(h), Math.cos(h) * Math.sin(PHI) - Math.tan(decl) * Math.cos(PHI)) / RAD;
+          out.push({ az: 180 + a, alt: alt });
+        }
+        return out;
+      }
+
+      function drawSun(i) {
+        while (sunLayer.firstChild) sunLayer.removeChild(sunLayer.firstChild);
+        const almanacAz = azOf(i);
+        if (almanacAz === null) return;
+
+        const pts = sunSamples(i);
+        if (pts.length < 2) return;
+
+        // model's own crossing, then shift so the drawn path passes exactly
+        // through the almanac's published azimuth
+        let modelAz = null;
+        for (let k = 1; k < pts.length; k++) {
+          if (pts[k].alt >= elevAt(pts[k].az) && pts[k - 1].alt < elevAt(pts[k - 1].az)) {
+            modelAz = pts[k].az;
+            break;
+          }
+        }
+        const shift = modelAz === null ? 0 : almanacAz - modelAz;
+
+        let below = "", above = "";
+        for (const p of pts) {
+          const az = p.az + shift;
+          const seg = xOf(az).toFixed(1) + " " + yOf(p.alt).toFixed(1);
+          if (p.alt < elevAt(az)) below += (below ? "L" : "M") + seg;
+          else above += (above ? "L" : "M") + seg;
+        }
+        if (below) sunLayer.appendChild(el("path", { class: "track-behind", d: below }));
+        if (above) sunLayer.appendChild(el("path", { class: "track", d: above }));
+
+        // the crossing target — a surveyor's mark, not a cartoon sun
+        const onSheet = almanacAz >= AZ0 && almanacAz <= AZEND;
+        const tx = onSheet ? xOf(almanacAz) : almanacAz < AZ0 ? 6 : RW - 6;
+        const ty = onSheet ? yOf(elevAt(almanacAz)) : yOf(1.2);
+
+        const t = el("g", { transform: "translate(" + tx.toFixed(1) + " " + ty.toFixed(1) + ")" });
+        if (onSheet) {
+          t.appendChild(el("circle", { class: "target", r: 13 }));
+          t.appendChild(el("circle", { class: "target-core", r: 4 }));
+          t.appendChild(el("path", { class: "target", d: "M-22 0h9M13 0h9M0 -22v9M0 13v9" }));
+        } else {
+          t.appendChild(
+            el("path", {
+              class: "target-core",
+              d: almanacAz < AZ0 ? "M0 0l16 -9v18Z" : "M0 0l-16 -9v18Z",
+            })
+          );
+        }
+        sunLayer.appendChild(t);
+
+        // the caption rides in the sky on a knocked-out block, with a leader
+        // down to the target — the way a chart annotation is set
+        const text = onSheet
+          ? "Clears ridge " + clock(T[i]) + " at " + almanacAz.toFixed(2) + "°"
+          : "Off sheet — clears at " + almanacAz.toFixed(2) + "°";
+        const narrow = window.matchMedia("(max-width: 46rem)").matches;
+        const chW = narrow ? 13.5 : 8;
+        const w = text.length * chW + 22;
+        const labX = Math.min(Math.max(tx, w / 2 + 4), RW - w / 2 - 4);
+        const labY = narrow ? 136 : 124;
+
+        sunLayer.appendChild(
+          el("line", { class: "shoulder", x1: labX, x2: tx, y1: labY + 8, y2: ty - 20 })
+        );
+        sunLayer.appendChild(
+          el("rect", {
+            x: labX - w / 2, y: labY - (narrow ? 24 : 16),
+            width: w, height: narrow ? 34 : 24,
+            fill: "var(--stock-tint)", stroke: "var(--red)", "stroke-width": 1.6,
+          })
+        );
+        sunLayer.appendChild(
+          el("text", { x: labX, y: labY, "text-anchor": "middle", class: "lab-red" }, text)
+        );
+      }
+
+      /* =========================================================
+         THE DAY RECORD
+         ========================================================= */
+      function statusOf(score) {
+        if (score >= 90) return "In the notch — prime";
+        if (score >= THRESHOLD) return "In the notch — window morning";
+        if (score > 0) return "Shoulder of the window";
+        return "Outside the notch";
+      }
+
+      function drawRecord(i) {
+        const dl = document.getElementById("record");
+        const az = azOf(i);
+        const score = S[i];
+        const offset = az === null ? null : az - NOTCH.centre;
+        const offSheet = az !== null && (az < AZ0 || az > AZEND);
+
+        const rows = [
+          ["Morning", longDate(i)],
+          ["Clears ridge", clock(T[i])],
+          ["Crossing azimuth", az === null ? "—" : az.toFixed(2) + "°"],
+          [
+            "Ridge elevation",
+            // no profile exists outside the surveyed arc, so report none
+            az === null || offSheet ? "not surveyed" : elevAt(az).toFixed(2) + "°",
+          ],
+          [
+            "Off notch centre",
+            offset === null ? "—" : (offset >= 0 ? "+" : "−") + Math.abs(offset).toFixed(2) + "°",
+          ],
+          ["Alignment score", score + " / 100"],
+          ["Status", statusOf(score)],
+        ];
+
+        dl.replaceChildren();
+        for (const [k, v] of rows) {
+          const dt = document.createElement("dt");
+          dt.textContent = k;
+          const dd = document.createElement("dd");
+          dd.textContent = v;
+          if (k === "Status" && score >= THRESHOLD) dd.classList.add("off");
+          dl.append(dt, dd);
+        }
+
+        // the printed scale — same ink language as Fig. 1
+        document.getElementById("scale-cap").textContent =
+          "Alignment " + score + " of 100 — ticks past halfway print red";
+        const sc = document.getElementById("scale");
+        sc.replaceChildren();
+        for (let k = 0; k < 20; k++) {
+          const on = k < Math.round(score / 5);
+          sc.appendChild(
+            el("rect", {
+              x: k * 13, y: 4, width: 9, height: 14,
+              class: on ? (k >= 10 ? "hot" : "on") : "off",
+            })
+          );
+        }
+
+        const line = document.getElementById("record-line");
+        if (az === null) {
+          line.textContent = "No ridge crossing is published for this morning.";
+        } else if (offSheet) {
+          line.textContent =
+            "The sun clears the ridge at " + az.toFixed(2) +
+            "°, past the eastern edge of the surveyed arc (60° to 120°). Nothing to see from the hill.";
+        } else if (score === 0) {
+          const side = az < NOTCH.left ? "north" : "south";
+          const gap = az < NOTCH.left ? NOTCH.left - az : az - NOTCH.right;
+          line.textContent =
+            "The sun clears the ridge " + gap.toFixed(1) + "° " + side +
+            " of the notch — well outside the aperture. Sleep in.";
+        } else if (score >= 90) {
+          line.textContent =
+            "Sun in the notch, close to centre. This is a morning to set an alarm for.";
+        } else {
+          line.textContent =
+            "Sun inside the aperture but off centre — a usable backup if the peak morning clouds over.";
+        }
+      }
+
+      /* =========================================================
+         TABLE I
+         ========================================================= */
+      function buildTable() {
+        const tb = document.getElementById("tbody");
+        const scores = [];
+        for (let i = WIN.first; i <= WIN.last; i++) scores.push([S[i], i]);
+        scores.sort((a, b) => b[0] - a[0]);
+        const best = scores[0][1],
+          backup = scores[1][1];
+
+        for (let i = WIN.first; i <= WIN.last; i++) {
+          const tr = document.createElement("tr");
+          tr.dataset.day = String(i);
+          if (i === best) tr.classList.add("is-peak");
+          const az = azOf(i);
+          const off = az - NOTCH.centre;
+
+          const cells = [
+            shortDate(i),
+            "",
+            clock(T[i]),
+            az.toFixed(2) + "°",
+            (off >= 0 ? "+" : "−") + Math.abs(off).toFixed(2) + "°",
+            "",
+            "not forecast †",
+          ];
+          cells.forEach((v, n) => {
+            const td = document.createElement("td");
+            if (n === 1) {
+              if (i === best) {
+                const f = document.createElement("span");
+                f.className = "flag";
+                f.textContent = "Best";
+                td.appendChild(f);
+              } else if (i === backup) {
+                const f = document.createElement("span");
+                f.className = "flag flag--backup";
+                f.textContent = "Backup";
+                td.appendChild(f);
+              }
+            } else if (n === 5) {
+              td.append(String(S[i]));
+              const bar = document.createElement("span");
+              bar.className = "bar";
+              const fill = document.createElement("i");
+              fill.style.width = S[i] + "%";
+              bar.appendChild(fill);
+              td.appendChild(bar);
+            } else {
+              td.textContent = v;
+            }
+            tr.appendChild(td);
+          });
+          tb.appendChild(tr);
+        }
+
+        const wt = document.getElementById("windows");
+        for (const [span, peak, n] of WINDOWS) {
+          const tr = document.createElement("tr");
+          const a = document.createElement("td");
+          a.textContent = span;
+          a.style.textAlign = "left";
+          const b = document.createElement("td");
+          b.textContent = n + " mornings, peak " + peak;
+          tr.append(a, b);
+          wt.appendChild(tr);
+        }
+      }
+
+      function markCurrentRow(i) {
+        for (const tr of document.querySelectorAll("#tbody tr")) {
+          tr.classList.toggle("is-current", Number(tr.dataset.day) === i);
+        }
+      }
+
+      /* =========================================================
+         SCRUBBING
+         ========================================================= */
+      const slider = document.getElementById("scrub");
+      const picker = document.getElementById("pick");
+      const status = document.getElementById("status");
+      let day = TODAY;
+
+      function render(i, announce) {
+        day = Math.min(364, Math.max(0, i));
+        slider.value = String(day);
+        slider.setAttribute("aria-valuetext", longDate(day));
+        picker.value = iso(day);
+        movePointer(day);
+        drawSun(day);
+        drawRecord(day);
+        markCurrentRow(day);
+        status.textContent = announce || "";
+      }
+
+      function step(delta) {
+        const want = day + delta;
+        if (want < 0) return render(0, "Already at 1 January 2026, the first date on this sheet.");
+        if (want > 364) return render(364, "Already at 31 December 2026, the last date on this sheet.");
+        render(want, "");
+      }
+
+      slider.addEventListener("input", () => render(Number(slider.value), ""));
+      slider.addEventListener("keydown", (e) => {
+        const steps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
+        if (e.key in steps) {
+          e.preventDefault();
+          step(steps[e.key]);
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          render(0, "");
+        } else if (e.key === "End") {
+          e.preventDefault();
+          render(364, "");
+        }
+      });
+      document.getElementById("prev").addEventListener("click", () => step(-1));
+      document.getElementById("next").addEventListener("click", () => step(1));
+      document.getElementById("topeak").addEventListener("click", () => {
+        render(PEAK, "Jumped to 23 September 2026, the peak morning of the next window.");
+        slider.focus();
+      });
+      picker.addEventListener("change", () => {
+        const v = picker.value;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return render(day, "");
+        const i = Math.round((Date.parse(v + "T00:00:00Z") - Date.parse("2026-01-01T00:00:00Z")) / 86400000);
+        if (i < 0 || i > 364) {
+          const c = Math.min(364, Math.max(0, i));
+          return render(c, "That date is outside the 2026 sheet; showing " + longDate(c) + ".");
+        }
+        render(i, "");
+      });
+
+      const copyBtn = document.getElementById("copy");
+      copyBtn.addEventListener("click", async () => {
+        const url = document.getElementById("feedurl").textContent.trim();
+        try {
+          await navigator.clipboard.writeText(url);
+          copyBtn.textContent = "Copied";
+        } catch {
+          copyBtn.textContent = "Select it and copy";
+        }
+        copyBtn.disabled = true;
+        setTimeout(() => {
+          copyBtn.textContent = "Copy address";
+          copyBtn.disabled = false;
+        }, 2200);
+      });
+      document.getElementById("print").addEventListener("click", () => window.print());
+
+      buildStrip();
+      buildRidge();
+      buildTable();
+      render(TODAY, "");
+
+      // the figure's caption block sizes itself in user units, so it has to be
+      // redrawn when the figure crosses the breakpoint
+      window.matchMedia("(max-width: 46rem)").addEventListener("change", () => drawSun(day));
+
+      // open the plate centred on the notch, not on its left edge
+      const plate = document.getElementById("plate");
+      plate.scrollLeft =
+        (NOTCH.centre - AZ0) / (AZEND - AZ0) * plate.scrollWidth - plate.clientWidth / 2;
+    </script>
+  </body>
+</html>

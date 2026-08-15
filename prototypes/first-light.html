@@ -1,0 +1,1598 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>First Light — Sunrise Through the Notch (design prototype)</title>
+
+    <!--
+      DESIGN PROTOTYPE — "First Light"
+      ================================
+      Self-contained concept for a replacement visual design of
+      "Sunrise Through the Notch". Nothing here imports from src/; nothing here
+      is production code.
+
+      What is REAL in this file (extracted from the repo's committed artifacts):
+        - the ridge profile: data/horizon.json, downsampled to 0.1° of azimuth
+          (601 samples spanning azimuth 60°–120° from the Goat Hill viewpoint)
+        - the almanac: data/almanac.json — 1826 mornings, 2026-01-01 → 2030-12-31,
+          with each morning's real alignment score, ridge-crossing azimuth, and
+          published crossing time in America/Los_Angeles
+        - the ten computed alignment windows and the notch geometry (notch-091)
+        - the calendar-feed path and the unobstructed-view caveat, verbatim
+
+      What is APPROXIMATED (and only for the drawing, never for a published
+      number): the sun's *track shape* between almanac moments. The disc is
+      advanced along a rise path of arccos(sin φ / cos δ) at 0.25°/min of arc,
+      which is textbook geometry, not invented data. The published crossing time
+      and score always come from the almanac.
+
+      What is a LABELLED PLACEHOLDER: the sky outlook and the climatology share.
+      This page makes no live forecast call and the repo's climatology config is
+      still placeholder-only, so both render as visible placeholders. No figure
+      is ever invented.
+
+      Fonts load from Google Fonts for prototype convenience; production would
+      self-host Fraunces and Inter as woff2 with font-display: swap.
+    -->
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:SOFT,opsz,wght@0..100,9..144,300..600&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      /* ============================================================
+         Tokens — the colours of a Cascade dawn, not a dark-mode UI.
+         The sky's five gradient stops (--s0…--s4) are written by JS on
+         every frame; everything below is the fixed part of the world.
+         ============================================================ */
+      :root {
+        color-scheme: dark;
+
+        --ink: #f6ece0; /* warm off-white — the light itself */
+        --ink-sky: #d6dcec; /* secondary copy in the sky: tinted from indigo */
+        --ink-land: #93a3a6; /* secondary copy on the land: tinted from the ridge */
+        --amber: #ffb45e;
+        --amber-dim: #c98a45;
+        --amber-deep: #4a2f12;
+        /* Written every frame from the terrain's own fill, so the instrument's
+           ground and the drawn ridge are always literally the same colour —
+           the page can scroll over the fixed scene without showing a seam. */
+        --land-bg: #070c0d;
+
+        --s0: #04060e;
+        --s1: #070c1a;
+        --s2: #0c1428;
+        --s3: #131c33;
+        --s4: #1b2138;
+
+        --ridge-y: 62dvh;
+        --sun-x: 50%;
+        --bloom-a: #2a2a4a;
+        --bloom-b: #3a2f4c;
+        --bloom-core: #ffcf8a;
+        --bloom-core-op: 0;
+        --star-op: 1;
+
+        --pad: clamp(1.15rem, 3.6vw, 3rem);
+        --rule: color-mix(in oklab, var(--ink-land) 22%, transparent);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background: var(--land-bg);
+        color: var(--ink);
+        font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+        font-size: 16px;
+        line-height: 1.55;
+        overflow-x: hidden;
+      }
+
+      /* Browser surfaces belong to the design too. */
+      ::selection {
+        background: color-mix(in oklab, var(--amber) 34%, transparent);
+        color: var(--ink);
+      }
+      :root {
+        scrollbar-color: color-mix(in oklab, var(--ink-land) 45%, transparent)
+          transparent;
+        scrollbar-width: thin;
+        caret-color: var(--amber);
+      }
+      :focus-visible {
+        outline: 2px solid var(--amber);
+        outline-offset: 3px;
+        border-radius: 2px;
+      }
+      a {
+        color: var(--amber);
+        text-decoration-color: color-mix(in oklab, var(--amber) 45%, transparent);
+        text-underline-offset: 0.22em;
+        text-decoration-thickness: 1px;
+      }
+      a:hover {
+        text-decoration-color: var(--amber);
+      }
+
+      /* ============================================================
+         The sky. Fixed, full-bleed, five stops ending exactly on the
+         ridge line so the warm band sits where the land begins.
+         ============================================================ */
+      .sky {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        background: linear-gradient(
+          to bottom,
+          var(--s0) 0,
+          var(--s1) calc(var(--ridge-y) * 0.34),
+          var(--s2) calc(var(--ridge-y) * 0.62),
+          var(--s3) calc(var(--ridge-y) * 0.86),
+          var(--s4) var(--ridge-y)
+        );
+      }
+      @supports (background: linear-gradient(in oklab, red, red)) {
+        .sky {
+          background: linear-gradient(
+            to bottom in oklab,
+            var(--s0) 0,
+            var(--s1) calc(var(--ridge-y) * 0.34),
+            var(--s2) calc(var(--ridge-y) * 0.62),
+            var(--s3) calc(var(--ridge-y) * 0.86),
+            var(--s4) var(--ridge-y)
+          );
+        }
+      }
+
+      /* Light adds; it does not overlay. Two blooms: the broad twilight
+         wash along the horizon, and the tight core where the sun is. */
+      .bloom {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        mix-blend-mode: screen;
+        background:
+          radial-gradient(
+            110vmax 26vmax at var(--sun-x) var(--ridge-y),
+            var(--bloom-a) 0,
+            transparent 70%
+          ),
+          radial-gradient(
+            46vmax 14vmax at var(--sun-x) var(--ridge-y),
+            var(--bloom-b) 0,
+            transparent 66%
+          );
+      }
+      .bloom--core {
+        z-index: 2;
+        opacity: var(--bloom-core-op);
+        background: radial-gradient(
+          22vmax 12vmax at var(--sun-x) var(--ridge-y),
+          var(--bloom-core) 0,
+          transparent 70%
+        );
+      }
+
+      .scene {
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        width: 100%;
+        height: 100%;
+        display: block;
+        pointer-events: none;
+      }
+      #stars {
+        opacity: var(--star-op);
+      }
+      .star {
+        fill: #dfe6ff;
+      }
+
+      /* ============================================================
+         Page frame
+         ============================================================ */
+      /* The page is not a grid that happens to leave room for sky. The sky gets
+         a fixed share of the viewport, the horizon is drawn at its edge, and the
+         instrument is padded down to meet it (see measure()). */
+      main {
+        position: relative;
+        z-index: 4;
+        display: block;
+      }
+
+      .masthead {
+        padding: clamp(0.9rem, 2.2vw, 1.6rem) var(--pad) 0;
+        max-width: 62ch;
+      }
+      .masthead h1 {
+        margin: 0;
+        font-family: Fraunces, Georgia, serif;
+        font-variation-settings: "SOFT" 30, "opsz" 24;
+        font-weight: 500;
+        font-size: 1.06rem;
+        letter-spacing: 0.005em;
+        color: var(--ink);
+      }
+      .place {
+        margin: 0.15rem 0 0;
+        font-size: 0.86rem;
+        color: var(--ink-sky);
+      }
+
+      /* ============================================================
+         The verdict, set into the sky
+         ============================================================ */
+      .verdict {
+        align-self: start;
+        padding: clamp(1rem, 3.4vh, 2.6rem) var(--pad) 0;
+        max-width: min(40rem, 52vw);
+      }
+      .verdict h2 {
+        margin: 0;
+        max-width: 15ch;
+        font-family: Fraunces, Georgia, serif;
+        font-variation-settings: "SOFT" 40, "opsz" 120;
+        font-weight: 300;
+        font-size: clamp(2rem, 1.1rem + 3.1vw, 3.9rem);
+        line-height: 1.06;
+        letter-spacing: -0.022em;
+        text-wrap: balance;
+        color: var(--ink);
+      }
+      /* The particulars live on the land, where the ink has the whole ridge
+         to sit on. The sky carries one sentence and nothing else. */
+      .particulars {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem clamp(1.2rem, 3vw, 2.4rem);
+        padding: 0.75rem 0 0.85rem;
+      }
+      .p-score {
+        flex: 0 0 auto;
+        margin: 0;
+        min-width: 10.5rem;
+      }
+      .p-score-row {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+      }
+      .p-score b {
+        font-family: Fraunces, Georgia, serif;
+        font-variation-settings: "SOFT" 30, "opsz" 60;
+        font-weight: 400;
+        font-size: 2.15rem;
+        line-height: 1;
+        color: var(--ink);
+      }
+      .p-score-unit {
+        font-size: 0.55em;
+        margin-inline-start: 0.06em;
+        color: var(--ink-land);
+      }
+      .p-score-row > span:last-child {
+        font-size: 0.74rem;
+        line-height: 1.25;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-land);
+      }
+      /* No widows/orphans in running copy (the h2 keeps balance above). */
+      .p-copy p,
+      .verdict-when,
+      .place,
+      .colophon p {
+        text-wrap: pretty;
+      }
+      .p-copy {
+        flex: 1 1 22rem;
+      }
+      .p-copy p {
+        margin: 0;
+      }
+      .verdict-when {
+        max-width: 104ch;
+        font-size: 1rem;
+        color: var(--ink);
+      }
+      .meter {
+        display: block;
+        margin-top: 0.6rem;
+        width: 10rem;
+        height: 2px;
+        background: color-mix(in oklab, var(--amber) 12%, transparent);
+        overflow: hidden;
+      }
+      .meter > i {
+        display: block;
+        height: 100%;
+        width: calc(var(--score) * 1%);
+        border-radius: 0 2px 2px 0;
+        /* One hue, dark → bright with the score. Lightness is monotonic. */
+        background: color-mix(
+          in oklab,
+          #ffcf8a calc(var(--score) * 1%),
+          var(--amber-deep)
+        );
+      }
+      .outlook {
+        margin: 0.35rem 0 0;
+        max-width: 110ch;
+        font-size: 0.84rem;
+        color: var(--ink-land);
+      }
+      mark {
+        background: color-mix(in oklab, var(--amber) 20%, transparent);
+        color: color-mix(in oklab, var(--amber) 80%, var(--ink));
+        padding: 0 0.28em;
+        border-radius: 2px;
+        font-weight: 500;
+      }
+
+      /* ============================================================
+         The land: everything below the ridge line is the instrument
+         ============================================================ */
+      .land {
+        padding: 0 var(--pad) 0.85rem;
+        /* Edge to edge: the ground has to reach the viewport sides, or the sky
+           shows through the gutters when the page scrolls over it. */
+        background: var(--land-bg);
+      }
+
+      .rails {
+        display: grid;
+        gap: 0.4rem;
+        padding-top: 0.05rem;
+        border-top: 1px solid var(--rule);
+      }
+      .rail {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 0.7rem;
+      }
+      .rail-label {
+        font-size: 0.72rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-land);
+        min-width: 4.6rem;
+      }
+      .rail-read {
+        font-size: 0.8rem;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+        min-width: 12ch;
+        text-align: right;
+      }
+      .rail-track {
+        position: relative;
+        height: 44px;
+        display: flex;
+        align-items: center;
+      }
+      /* The ten computed alignment windows, drawn straight onto the rail:
+         you can see the mornings coming from five years away. */
+      .rail-ticks {
+        position: absolute;
+        inset-inline: 9px;
+        height: 7px;
+        top: calc(50% - 3px);
+        pointer-events: none;
+      }
+      .rail-ticks::before {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        top: 3px;
+        height: 1px;
+        background: color-mix(in oklab, var(--ink-land) 34%, transparent);
+      }
+      .rail-ticks > i {
+        position: absolute;
+        inset-block: 0;
+        background: color-mix(in oklab, var(--amber) 55%, transparent);
+      }
+
+      input[type="range"] {
+        position: relative;
+        appearance: none;
+        -webkit-appearance: none;
+        width: 100%;
+        height: 44px;
+        margin: 0;
+        background: transparent;
+        cursor: ew-resize;
+      }
+      input[type="range"]::-webkit-slider-runnable-track {
+        height: 1px;
+        background: transparent;
+      }
+      .rail--light input[type="range"]::-webkit-slider-runnable-track {
+        background: linear-gradient(
+          to right,
+          color-mix(in oklab, var(--amber) 60%, transparent) var(--p, 0%),
+          color-mix(in oklab, var(--ink-land) 34%, transparent) var(--p, 0%)
+        );
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 15px;
+        height: 15px;
+        margin-top: -7px;
+        border: none;
+        border-radius: 50%;
+        background: var(--amber);
+        box-shadow: 0 1px 10px 2px color-mix(in oklab, var(--amber) 45%, transparent);
+      }
+      input[type="range"]::-moz-range-track {
+        height: 1px;
+        background: color-mix(in oklab, var(--ink-land) 34%, transparent);
+      }
+      .rail--date input[type="range"]::-moz-range-track {
+        background: transparent;
+      }
+      input[type="range"]::-moz-range-progress {
+        height: 1px;
+        background: transparent;
+      }
+      .rail--light input[type="range"]::-moz-range-progress {
+        background: color-mix(in oklab, var(--amber) 60%, transparent);
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 15px;
+        height: 15px;
+        border: none;
+        border-radius: 50%;
+        background: var(--amber);
+        box-shadow: 0 1px 10px 2px color-mix(in oklab, var(--amber) 45%, transparent);
+      }
+      input[type="range"]:focus-visible {
+        outline: 2px solid var(--amber);
+        outline-offset: -6px;
+        border-radius: 6px;
+      }
+
+      .jump {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.45rem;
+        margin-top: 0.35rem;
+      }
+      .jump label {
+        font-size: 0.72rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-land);
+      }
+      button,
+      input[type="date"] {
+        min-height: 44px;
+        padding: 0 0.8rem;
+        font: inherit;
+        font-size: 0.86rem;
+        color: var(--ink);
+        background: color-mix(in oklab, var(--ink) 6%, transparent);
+        border: 1px solid var(--rule);
+        border-radius: 3px;
+      }
+      button {
+        min-width: 44px;
+        cursor: pointer;
+        font-variant-numeric: tabular-nums;
+      }
+      button:hover,
+      input[type="date"]:hover {
+        background: color-mix(in oklab, var(--ink) 12%, transparent);
+      }
+      input[type="date"] {
+        font-variant-numeric: tabular-nums;
+      }
+      /* color-scheme: dark already renders the glyph light; inverting it
+         again made it vanish. Tint the light glyph toward the amber ink. */
+      input[type="date"]::-webkit-calendar-picker-indicator {
+        filter: sepia(0.55) saturate(2.4) hue-rotate(-10deg);
+        cursor: pointer;
+      }
+
+      /* Below the rails the land splits: the window's mornings on the
+         left, the standing facts of the place on the right. */
+      .land-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+        gap: clamp(1.2rem, 3vw, 2.6rem);
+        align-items: start;
+      }
+
+      /* --- the window's mornings ------------------------------------ */
+      .mornings {
+        margin: 0.9rem 0 0;
+      }
+      .mornings h3 {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 0.6rem;
+        margin: 0 0 0.55rem;
+        font-size: 0.72rem;
+        font-weight: 500;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-land);
+      }
+      .mornings h3 em {
+        font-style: normal;
+        letter-spacing: 0.02em;
+        text-transform: none;
+        font-size: 0.78rem;
+        color: color-mix(in oklab, var(--ink-land) 78%, transparent);
+      }
+      .mornings ol {
+        list-style: none;
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 1px;
+        margin: 0;
+        padding: 0;
+        background: var(--rule);
+        border-block: 1px solid var(--rule);
+      }
+      .mornings li {
+        background: var(--land-bg);
+      }
+      .m-btn {
+        display: block;
+        width: 100%;
+        min-height: 74px;
+        padding: 0.4rem 0.65rem 0.5rem;
+        text-align: left;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        color: var(--ink-land);
+      }
+      .m-btn:hover {
+        background: color-mix(in oklab, var(--ink) 7%, transparent);
+      }
+      .m-btn[aria-current="true"] {
+        background: color-mix(in oklab, var(--amber) 9%, transparent);
+      }
+      .m-flag {
+        display: block;
+        min-height: 1.15em;
+        font-size: 0.68rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--amber);
+      }
+      .m-date {
+        display: block;
+        margin-top: 0.12rem;
+        font-family: Fraunces, Georgia, serif;
+        font-variation-settings: "SOFT" 30, "opsz" 40;
+        font-weight: 400;
+        font-size: 1.14rem;
+        color: var(--ink);
+      }
+      .m-time {
+        display: block;
+        font-size: 0.82rem;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink-land);
+      }
+      .m-foot {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+        font-size: 0.72rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--ink-land);
+      }
+      .m-foot b {
+        font-family: Fraunces, Georgia, serif;
+        font-variation-settings: "opsz" 40;
+        font-weight: 400;
+        font-size: 0.95rem;
+        letter-spacing: 0;
+        color: var(--ink);
+      }
+      .m-meter {
+        margin-top: 0.3rem;
+        height: 2px;
+        background: color-mix(in oklab, var(--amber) 12%, transparent);
+      }
+      .m-meter > i {
+        display: block;
+        height: 100%;
+        width: calc(var(--score) * 1%);
+        background: color-mix(
+          in oklab,
+          #ffcf8a calc(var(--score) * 1%),
+          var(--amber-deep)
+        );
+      }
+
+      /* --- footer --------------------------------------------------- */
+      .colophon {
+        display: grid;
+        gap: 0.5rem;
+        margin-top: 0.9rem;
+        padding-top: 0.7rem;
+        border-top: 1px solid var(--rule);
+        font-size: 0.79rem;
+        line-height: 1.5;
+        color: var(--ink-land);
+      }
+      .colophon p {
+        margin: 0;
+        max-width: 72ch;
+      }
+      .colophon a.feed {
+        font-variant-numeric: tabular-nums;
+        word-break: break-word;
+      }
+
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      /* --- responsive ----------------------------------------------- */
+      /* Below 900px the scene stops being a stage the layout sits inside and
+         becomes a fixed backdrop the page scrolls over: the ridge holds its
+         place in the viewport, the instrument starts just under it. */
+      @media (max-width: 900px) {
+        .masthead {
+          padding-top: 1rem;
+        }
+        .verdict {
+          max-width: none;
+          padding-top: clamp(0.8rem, 2.4vh, 1.6rem);
+        }
+        .verdict h2 {
+          max-width: 13ch;
+        }
+        .verdict-when,
+        .outlook {
+          max-width: 40ch;
+        }
+        .land {
+          padding-bottom: 2rem;
+        }
+        .rail {
+          grid-template-columns: 1fr auto;
+          grid-template-areas: "label read" "track track";
+          gap: 0.1rem 0.7rem;
+        }
+        .rail-label {
+          grid-area: label;
+        }
+        .rail-read {
+          grid-area: read;
+          text-align: right;
+        }
+        .rail-track {
+          grid-area: track;
+        }
+        .land-grid {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 1.4rem;
+        }
+        /* The mornings become a rail of their own, swiped sideways. */
+        .mornings ol {
+          grid-template-columns: repeat(5, 8.75rem);
+          overflow-x: auto;
+          overscroll-behavior-x: contain;
+          scroll-snap-type: x proximity;
+          border-inline: 1px solid var(--rule);
+        }
+        .mornings li {
+          scroll-snap-align: start;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="sky" aria-hidden="true"></div>
+    <div class="bloom" aria-hidden="true"></div>
+    <div class="bloom bloom--core" aria-hidden="true"></div>
+
+    <svg class="scene" id="scene" role="img" aria-label="Loading the eastern horizon.">
+      <defs>
+        <linearGradient id="rimGrad" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#ffd9a0" stop-opacity="0" />
+          <stop offset="0.5" stop-color="#ffe6bd" stop-opacity="1" />
+          <stop offset="1" stop-color="#ffd9a0" stop-opacity="0" />
+        </linearGradient>
+        <radialGradient id="sunGrad">
+          <stop offset="0" stop-color="#fff3d8" />
+          <stop offset="0.55" stop-color="#ffc06a" />
+          <stop offset="1" stop-color="#ff9a3c" />
+        </radialGradient>
+        <filter id="hazeBlur" x="-25%" y="-120%" width="150%" height="340%">
+          <feGaussianBlur stdDeviation="16" />
+        </filter>
+        <filter id="rimBlur" x="-25%" y="-400%" width="150%" height="900%">
+          <feGaussianBlur stdDeviation="7" />
+        </filter>
+        <clipPath id="belowRidge"><use href="#terrainShape" /></clipPath>
+      </defs>
+
+      <g id="stars" aria-hidden="true"></g>
+      <path id="trackFull" fill="none" stroke="#e8d7c0" stroke-opacity="0.22" stroke-width="1" />
+      <circle id="sun" fill="url(#sunGrad)" />
+      <path id="haze" filter="url(#hazeBlur)" />
+      <path id="terrainShape" />
+      <path id="rimSoft" fill="none" stroke="url(#rimGrad)" filter="url(#rimBlur)" stroke-width="7" />
+      <path id="rimSharp" fill="none" stroke="url(#rimGrad)" stroke-width="1.4" />
+      <path
+        id="trackBelow"
+        fill="none"
+        stroke="#cfd8e6"
+        stroke-opacity="0.2"
+        stroke-width="1"
+        stroke-dasharray="2 6"
+        clip-path="url(#belowRidge)"
+      />
+      <line
+        id="notchMark"
+        stroke="#ffc78a"
+        stroke-opacity="0.5"
+        stroke-width="1"
+        stroke-dasharray="3 5"
+      />
+    </svg>
+
+    <main>
+      <header class="masthead">
+        <h1>Sunrise Through the Notch</h1>
+        <p class="place">Goat Hill, Kirkland — the V in the Cascades, due east.</p>
+      </header>
+
+      <section class="verdict" aria-labelledby="verdict-headline">
+        <h2 id="verdict-headline">Reading the morning…</h2>
+      </section>
+
+      <div class="land">
+        <div class="particulars">
+          <p class="p-score">
+            <span class="p-score-row">
+              <b class="p-score-num"
+                ><span id="verdict-score-num">—</span
+                ><span class="p-score-unit">%</span></b
+              >
+              <span>alignment</span>
+            </span>
+            <span class="meter" id="verdict-meter" aria-hidden="true"
+              ><i></i
+            ></span>
+          </p>
+          <div class="p-copy">
+            <p class="verdict-when" id="verdict-when"></p>
+            <p class="outlook" id="verdict-outlook"></p>
+          </div>
+        </div>
+
+        <div class="rails">
+          <div class="rail rail--date">
+            <label class="rail-label" for="date-rail">Morning</label>
+            <div class="rail-track">
+              <div class="rail-ticks" id="rail-ticks" aria-hidden="true"></div>
+              <input
+                type="range"
+                id="date-rail"
+                min="0"
+                max="1825"
+                step="1"
+                value="0"
+              />
+            </div>
+            <output class="rail-read" id="date-read" for="date-rail"></output>
+          </div>
+
+          <div class="rail rail--light">
+            <label class="rail-label" for="light-rail">Light</label>
+            <div class="rail-track">
+              <input
+                type="range"
+                id="light-rail"
+                min="-45"
+                max="15"
+                step="1"
+                value="0"
+              />
+            </div>
+            <output class="rail-read" id="light-read" for="light-rail"></output>
+          </div>
+        </div>
+
+        <div class="jump">
+          <button type="button" id="prev-day" aria-label="Previous day">− day</button>
+          <button type="button" id="next-day" aria-label="Next day">+ day</button>
+          <label for="date-pick">Jump to</label>
+          <input type="date" id="date-pick" min="2026-01-01" max="2030-12-31" />
+          <button type="button" id="go-today">Today</button>
+          <button type="button" id="go-peak">Best morning</button>
+        </div>
+
+        <p class="visually-hidden" role="status" aria-live="polite" id="scrub-status"></p>
+
+        <div class="land-grid">
+          <section class="mornings" aria-labelledby="mornings-heading">
+            <h3 id="mornings-heading">
+              The window's mornings <em id="mornings-note"></em>
+            </h3>
+            <ol id="mornings-list"></ol>
+          </section>
+
+          <footer class="colophon">
+            <p>
+              Every window morning lands on your calendar: copy
+              <a class="feed" href="https://sunrise-through-the-notch.netlify.app/calendar.ics"
+                >sunrise-through-the-notch.netlify.app/calendar.ics</a
+              >
+              into your calendar app's “subscribe by URL” option.
+            </p>
+            <p>
+              Predictions cover the shared distant horizon; every viewer still
+              needs their own unobstructed line of sight due east.
+            </p>
+            <p id="scale-note"></p>
+          </footer>
+        </div>
+      </div>
+    </main>
+
+    <noscript>
+      <p style="padding: 1rem; color: #f6ece0">
+        This prototype draws the ridge and the light with JavaScript; without it
+        the page is only sky.
+      </p>
+    </noscript>
+
+    <script>
+      "use strict";
+
+      /* ==============================================================
+         Real data, lifted from the repo's committed artifacts.
+         ============================================================== */
+      const RAW = {"horizonAz0":60,"horizonStep":0.1,"horizon":"1.365,1.4,1.42,1.395,1.443,1.389,1.362,1.315,1.325,1.321,1.268,1.254,1.295,1.305,1.281,1.265,1.291,1.324,1.291,1.272,1.283,1.281,1.256,1.259,1.262,1.224,1.235,1.247,1.252,1.3,1.29,1.346,1.376,1.37,1.319,1.287,1.28,1.349,1.366,1.393,1.413,1.457,1.42,1.442,1.489,1.504,1.418,1.394,1.351,1.299,1.369,1.327,1.326,1.342,1.339,1.289,1.361,1.338,1.399,1.406,1.412,1.388,1.414,1.394,1.368,1.354,1.35,1.34,1.334,1.364,1.338,1.286,1.254,1.295,1.366,1.385,1.351,1.343,1.376,1.428,1.4,1.369,1.317,1.279,1.254,1.236,1.306,1.343,1.306,1.301,1.276,1.276,1.285,1.27,1.236,1.232,1.244,1.256,1.271,1.258,1.274,1.294,1.335,1.367,1.343,1.356,1.347,1.347,1.374,1.382,1.393,1.38,1.37,1.342,1.38,1.359,1.343,1.323,1.313,1.319,1.394,1.392,1.391,1.393,1.409,1.417,1.417,1.405,1.42,1.492,1.566,1.543,1.506,1.476,1.53,1.51,1.517,1.548,1.563,1.591,1.623,1.629,1.612,1.57,1.544,1.516,1.489,1.492,1.493,1.498,1.516,1.535,1.501,1.427,1.423,1.44,1.46,1.463,1.462,1.477,1.505,1.522,1.498,1.485,1.514,1.541,1.555,1.573,1.594,1.575,1.545,1.545,1.509,1.532,1.554,1.614,1.64,1.622,1.599,1.591,1.585,1.605,1.634,1.732,1.751,1.734,1.708,1.686,1.622,1.591,1.578,1.588,1.605,1.532,1.567,1.544,1.588,1.604,1.61,1.629,1.674,1.671,1.662,1.689,1.714,1.682,1.694,1.775,1.819,1.842,1.848,1.829,1.791,1.78,1.742,1.702,1.709,1.726,1.698,1.705,1.719,1.677,1.631,1.564,1.545,1.526,1.5,1.426,1.37,1.346,1.373,1.418,1.393,1.325,1.274,1.271,1.28,1.28,1.308,1.264,1.257,1.277,1.276,1.219,1.258,1.298,1.295,1.298,1.37,1.448,1.436,1.458,1.396,1.417,1.438,1.376,1.321,1.351,1.392,1.377,1.379,1.387,1.378,1.375,1.369,1.402,1.407,1.368,1.334,1.315,1.299,1.305,1.315,1.333,1.382,1.402,1.419,1.447,1.467,1.463,1.443,1.42,1.421,1.456,1.502,1.578,1.539,1.507,1.486,1.466,1.471,1.52,1.484,1.421,1.354,1.279,1.196,1.194,1.167,1.065,1.044,0.983,0.926,0.884,0.828,0.78,0.719,0.729,0.764,0.914,0.995,1.041,1.077,1.172,1.225,1.278,1.314,1.332,1.404,1.437,1.398,1.54,1.641,1.652,1.613,1.547,1.423,1.376,1.423,1.425,1.401,1.378,1.365,1.431,1.463,1.479,1.547,1.493,1.41,1.42,1.435,1.458,1.506,1.497,1.466,1.433,1.44,1.402,1.366,1.338,1.333,1.329,1.324,1.313,1.305,1.288,1.277,1.303,1.336,1.343,1.358,1.417,1.453,1.426,1.432,1.415,1.394,1.386,1.373,1.334,1.356,1.389,1.387,1.384,1.395,1.407,1.417,1.436,1.414,1.396,1.368,1.37,1.356,1.393,1.421,1.408,1.399,1.392,1.356,1.264,1.264,1.264,1.237,1.227,1.203,1.214,1.228,1.243,1.251,1.268,1.286,1.294,1.363,1.411,1.447,1.45,1.453,1.434,1.434,1.475,1.522,1.569,1.567,1.586,1.569,1.576,1.595,1.586,1.582,1.561,1.573,1.635,1.623,1.589,1.549,1.585,1.647,1.621,1.59,1.579,1.598,1.511,1.468,1.401,1.384,1.38,1.398,1.39,1.416,1.47,1.461,1.453,1.482,1.574,1.656,1.645,1.627,1.629,1.596,1.573,1.503,1.438,1.38,1.37,1.393,1.408,1.4,1.404,1.444,1.49,1.494,1.463,1.424,1.415,1.414,1.406,1.414,1.393,1.384,1.4,1.41,1.437,1.437,1.442,1.452,1.443,1.472,1.483,1.466,1.472,1.464,1.446,1.431,1.495,1.492,1.445,1.394,1.386,1.338,1.374,1.297,1.273,1.419,1.465,1.503,1.511,1.507,1.49,1.491,1.508,1.47,1.425,1.41,1.432,1.439,1.431,1.439,1.475,1.482,1.465,1.419,1.421,1.356,1.373,1.344,1.341,1.378,1.404,1.43,1.453,1.501,1.543,1.51,1.494,1.446,1.424,1.434,1.45,1.412,1.421,1.426,1.454,1.46,1.453,1.486,1.474,1.448,1.44,1.492,1.503,1.485,1.488,1.481,1.44,1.405,1.417,1.443,1.466,1.478,1.499,1.518,1.458,1.408,1.369,1.351,1.365,1.383,1.41,1.408,1.393,1.414,1.427,1.459,1.51,1.484,1.443,1.428,1.393,1.416,1.454,1.526,1.507,1.474,1.457,1.481,1.503,1.476,1.43,1.463,1.46,1.489,1.566,1.545,1.541,1.563,1.55,1.523,1.5,1.508,1.514,1.518,1.528,1.47,1.438,1.441,1.479,1.484,1.488,1.544,1.552,1.536","startDate":"2026-01-01","endDate":"2030-12-31","scores":"0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1.5,6.7,13.3,19.9,25.6,29.8,33.4,38.4,43.6,48.5,52.9,59.4,64,67.8,73.2,78.7,83.3,85.8,99.4,96.4,93.3,90.2,87.5,82.9,77.1,70.7,66.3,61.6,56.3,52.5,45.5,40.8,36.8,32.4,29.1,26,21.3,17.7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,20.6,24.7,28.3,31.8,36,39.3,44.2,50.8,55.5,59.8,65.1,68.8,75.5,81.4,85.3,89.2,92.3,95.1,98.1,91.5,84.2,80.6,74.5,70,65.8,61.8,57.4,50.9,46.9,41.2,36.7,31.7,28.1,23.6,16.4,10.3,5.3,0.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.7,5.7,10.8,17.1,24.3,28.8,32.3,37.5,42.3,47.5,51.9,58.5,62.9,66.9,72,76.6,82.5,85.1,99.3,97.1,94,90.8,88.2,83.7,78.1,72.7,67.2,62.7,57.3,53.2,46.2,42,37.4,33.1,29.9,26.8,22.1,18.6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,19.7,23.8,27.7,31.1,34.1,38.2,42.7,48.1,54.1,58.8,63.4,67.8,73.7,78.6,84.3,88.5,91.1,94.4,97.4,95.4,84.9,82.1,76.4,72,66.9,63,58.6,52.1,47.8,42.7,37.8,32.7,29.3,24.9,18.4,12.2,6.3,1.2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4.6,9.5,15.8,22.9,27.7,31.2,36.4,40.9,46.7,50.7,57.1,61.8,65.8,70.2,74.6,80.8,84.4,92,97.9,94.9,91.7,88.9,84.7,79.3,74.3,68.1,63.8,59,54.4,48.2,42.7,38.2,34,31,27.6,23.5,19.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,18.8,22.3,27,30,33.2,37.4,42,46.1,53.1,56.9,62.4,67,72.2,77.7,83.4,87.9,90.5,93.5,96.6,99.6,85.6,83.2,78.6,73.2,67.8,64,59.5,53.2,48.7,43.9,38.7,33.8,30.1,26.1,20.6,14.1,7.7,2.1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3.6,8.4,14.6,21.4,26.7,30.4,35.2,39.6,44.9,49.7,55.5,60.7,65,68.8,73.9,79.9,83.9,89.5,98.6,95.6,92.7,89.5,85.9,81.9,75.9,69.2,65.4,60,55.6,51,44.3,39.3,36,31.7,28.2,24.4,20.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,18,21.5,26.2,29.2,32.5,36.8,40.7,45.4,52.4,56.2,61.3,66.1,70.3,76.7,82.5,87.2,89.9,93,95.9,98.9,89.1,83.8,79.6,73.8,68.7,64.9,60.6,55.5,49.8,45.1,39.7,35.6,30.6,27.1,22.1,15,8.9,4.1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1.6,7,13.6,20.1,25.8,29.9,33.5,38.6,43.8,48.6,53.2,59.6,64.1,68,73.4,78.9,83.4,86,99.3,96.3,93.3,90.2,87.4,82.8,77,70.6,66.2,61.4,56.2,52.4,45.3,40.6,36.7,32.3,28.9,25.8,21.2,17.5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,20.7,24.8,28.4,31.8,36.1,39.4,44.4,51,55.6,59.9,65.2,69,75.6,81.7,85.5,89.3,92.4,95.2,98.2,91.3,84.2,80.5,74.4,69.7,65.7,61.7,57.1,50.8,46.8,41.1,36.6,31.5,28,23.3,16.3,10.1,5.1,0.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0","azs":"126.66,126.51,126.34,126.16,125.97,125.77,125.55,125.33,125.09,124.84,124.58,124.3,124.02,123.72,123.42,123.1,122.78,122.44,122.1,121.74,121.38,121,120.62,120.23,119.86,119.28,118.95,118.57,118.17,117.62,117.19,116.64,116.32,115.71,115.22,114.88,114.31,113.91,113.4,112.8,112.36,111.81,111.2,110.84,110.22,109.79,109,108.6,108.12,107.62,106.99,106.43,105.99,105.25,104.94,104.5,103.62,103.17,102.74,102.2,101.58,100.82,100.05,99.37,98.88,98.46,97.87,97.27,96.69,96.18,95.41,94.87,94.42,93.79,93.14,92.61,92.31,90.58,90.23,89.87,89.51,89.19,88.65,87.97,87.22,86.7,86.15,85.53,85.08,84.25,83.71,83.24,82.73,82.33,81.97,81.42,81,80.22,79.53,79,78.61,77.92,77.3,76.83,76.18,75.59,75.15,74.58,74.2,73.55,73.09,72.39,71.77,71.3,70.84,70.33,69.7,69.26,68.8,68.3,67.99,67.5,66.99,66.55,66.19,65.67,65.2,64.8,64.55,64.12,63.49,63.2,62.62,62.26,61.96,61.53,61.21,60.9,60.6,60.31,59.95,59.63,59.32,59.01,58.72,58.44,58.16,57.9,57.65,57.4,57.17,56.94,56.73,56.52,56.33,56.15,55.97,55.81,55.66,55.52,55.39,55.28,55.17,55.07,54.99,54.92,54.85,54.8,54.77,54.74,54.72,54.72,54.73,54.75,54.78,54.82,54.87,54.94,55.01,55.1,55.2,55.31,55.43,55.56,55.71,55.86,56.02,56.2,56.39,56.58,56.79,57.01,57.23,57.47,57.71,57.97,58.24,58.51,58.8,59.09,59.39,59.7,60.03,60.44,60.63,60.93,61.3,61.68,62,62.36,62.7,63.26,63.53,64.16,64.57,64.83,65.27,65.7,66.22,66.59,67.01,67.53,68.01,68.32,68.82,69.27,69.72,70.34,70.84,71.3,71.76,72.37,73.07,73.53,74.18,74.55,75.11,75.53,76.14,76.76,77.2,77.85,78.54,78.92,79.44,80.11,80.88,81.34,81.82,82.24,82.65,83.15,83.53,84.11,84.88,85.43,85.94,86.55,87,87.77,88.47,88.93,89.38,89.74,90.08,90.43,91.65,92.5,92.92,93.64,94.17,94.66,95.12,95.65,96.41,96.88,97.54,98.07,98.66,99.08,99.61,100.45,101.17,101.76,102.32,102.89,103.27,103.81,104.64,105.02,105.46,106.08,106.55,107.14,107.73,108.28,108.69,109.05,109.84,110.33,110.89,111.28,111.89,112.39,112.84,113.45,113.94,114.33,114.92,115.24,115.74,116.33,116.65,117.19,117.62,118.17,118.57,118.94,119.28,119.85,120.22,120.6,120.98,121.36,121.72,122.07,122.42,122.75,123.08,123.39,123.7,123.99,124.27,124.55,124.81,125.06,125.3,125.53,125.74,125.95,126.14,126.32,126.48,126.64,126.78,126.91,127.02,127.13,127.22,127.29,127.36,127.41,127.44,127.47,127.47,127.47,127.45,127.42,127.38,127.32,127.25,127.16,127.07,126.95,126.83,126.69,126.54,126.38,126.21,126.02,125.82,125.61,125.38,125.15,124.9,124.64,124.37,124.09,123.8,123.49,123.18,122.86,122.52,122.18,121.83,121.46,121.09,120.71,120.32,119.94,119.38,119.1,118.65,118.25,117.68,117.26,116.73,116.39,115.82,115.3,115.01,114.39,114.01,113.5,112.93,112.44,112.05,111.33,110.92,110.38,109.94,109.4,108.71,108.32,107.75,107.16,106.56,106.08,105.45,105.01,104.62,103.78,103.25,102.85,102.29,101.71,101.11,100.37,99.52,99,98.59,97.97,97.42,96.8,96.29,95.52,95,94.53,93.93,93.39,92.7,92.4,90.73,90.31,89.94,89.57,89.26,88.74,88.08,87.45,86.8,86.27,85.65,85.16,84.34,83.85,83.31,82.81,82.43,82.07,81.51,81.11,80.41,79.72,79.16,78.71,78.05,77.55,76.93,76.29,75.72,75.22,74.7,74.28,73.73,73.17,72.52,71.89,71.45,70.98,70.43,69.83,69.33,68.91,68.38,68.07,67.58,67.05,66.64,66.27,65.82,65.31,64.85,64.59,64.18,63.66,63.29,62.73,62.37,62.01,61.7,61.31,60.94,60.64,60.44,60.04,59.7,59.39,59.09,58.79,58.51,58.23,57.96,57.71,57.46,57.22,57,56.78,56.57,56.38,56.19,56.01,55.85,55.7,55.55,55.42,55.3,55.19,55.1,55.01,54.93,54.87,54.82,54.78,54.75,54.73,54.72,54.73,54.74,54.77,54.81,54.86,54.92,55,55.08,55.18,55.28,55.4,55.53,55.67,55.82,55.99,56.16,56.34,56.54,56.74,56.95,57.18,57.41,57.66,57.91,58.17,58.45,58.73,59.02,59.32,59.63,59.94,60.31,60.6,60.89,61.15,61.51,61.88,62.24,62.59,63.17,63.46,64.06,64.52,64.78,65.13,65.63,66.1,66.49,66.94,67.41,67.94,68.24,68.73,69.16,69.58,70.17,70.69,71.21,71.66,72.24,72.75,73.42,74.07,74.46,74.95,75.37,76,76.59,77.11,77.74,78.45,78.82,79.28,79.98,80.57,81.24,81.71,82.17,82.58,82.92,83.4,83.93,84.56,85.26,85.82,86.36,86.88,87.57,88.14,88.81,89.3,89.6,89.99,90.34,91.19,92.43,92.76,93.41,93.94,94.53,94.99,95.51,96.27,96.78,97.37,97.94,98.54,98.94,99.45,100.22,100.95,101.64,102.23,102.77,103.19,103.65,104.52,104.94,105.25,105.99,106.42,106.97,107.59,108.1,108.58,108.98,109.74,110.16,110.79,111.16,111.71,112.32,112.76,113.27,113.85,114.26,114.77,115.17,115.58,116.11,116.58,117.12,117.55,117.96,118.5,118.87,119.21,119.64,120.12,120.51,120.89,121.26,121.63,121.99,122.33,122.67,123,123.31,123.62,123.92,124.21,124.48,124.75,125,125.24,125.47,125.69,125.9,126.09,126.27,126.44,126.6,126.75,126.88,127,127.1,127.19,127.27,127.34,127.39,127.43,127.46,127.47,127.47,127.46,127.43,127.39,127.33,127.27,127.18,127.09,126.98,126.86,126.73,126.58,126.42,126.25,126.06,125.87,125.66,125.44,125.2,124.96,124.7,124.43,124.16,123.87,123.57,123.26,122.93,122.6,122.26,121.91,121.55,121.18,120.8,120.42,120.02,119.54,119.15,118.73,118.39,117.82,117.4,117.01,116.46,115.92,115.39,115.08,114.53,114.13,113.59,113.08,112.56,112.17,111.42,111,110.5,110.01,109.53,108.79,108.43,107.87,107.29,106.69,106.18,105.58,105.08,104.73,103.98,103.32,103,102.39,101.84,101.26,100.53,99.69,99.13,98.72,98.11,97.58,96.9,96.43,95.68,95.13,94.66,94.15,93.63,92.9,92.48,91.59,90.4,90.05,89.68,89.34,88.85,88.22,87.64,86.91,86.4,85.84,85.31,84.57,83.93,83.4,82.91,82.56,82.16,81.68,81.2,80.51,79.88,79.24,78.78,78.38,77.68,77.02,76.48,75.86,75.29,74.83,74.37,73.91,73.26,72.65,72.11,71.55,71.09,70.56,69.96,69.42,68.99,68.45,68.14,67.65,67.12,66.73,66.37,65.97,65.41,65.02,64.67,64.29,63.77,63.35,62.89,62.43,62.1,61.76,61.37,60.99,60.71,60.48,60.18,59.78,59.47,59.16,58.86,58.58,58.3,58.03,57.77,57.52,57.28,57.05,56.83,56.62,56.42,56.24,56.06,55.89,55.74,55.59,55.46,55.33,55.22,55.12,55.03,54.95,54.89,54.83,54.79,54.75,54.73,54.72,54.73,54.74,54.76,54.8,54.85,54.91,54.98,55.06,55.15,55.26,55.37,55.5,55.64,55.79,55.95,56.12,56.3,56.49,56.69,56.9,57.12,57.35,57.6,57.85,58.11,58.38,58.66,58.95,59.24,59.55,59.87,60.27,60.54,60.85,61.06,61.43,61.81,62.14,62.48,62.94,63.4,63.9,64.46,64.71,65.07,65.45,66.01,66.4,66.85,67.14,67.75,68.17,68.67,69.03,69.45,69.99,70.57,71.1,71.56,72.11,72.65,73.26,73.9,74.36,74.81,75.27,75.82,76.42,76.99,77.64,78.15,78.75,79.21,79.78,80.44,81.13,81.54,82.08,82.45,82.82,83.32,83.85,84.33,85.15,85.6,86.24,86.78,87.39,88.03,88.7,89.23,89.53,89.89,90.25,90.6,92.34,92.62,93.16,93.79,94.42,94.87,95.39,96.14,96.67,97.23,97.83,98.42,98.85,99.32,99.96,100.72,101.47,102.13,102.68,103.09,103.48,104.14,104.87,105.17,105.78,106.3,106.81,107.44,107.99,108.5,108.92,109.66,110.08,110.6,111.1,111.5,112.23,112.65,113.15,113.63,114.18,114.61,115.1,115.43,115.97,116.48,117.04,117.43,117.84,118.41,118.73,119.16,119.55,120.02,120.42,120.8,121.18,121.54,121.9,122.25,122.59,122.92,123.24,123.55,123.85,124.14,124.41,124.68,124.94,125.18,125.42,125.64,125.85,126.04,126.23,126.4,126.56,126.71,126.85,126.97,127.08,127.17,127.26,127.32,127.38,127.42,127.45,127.47,127.47,127.46,127.44,127.4,127.35,127.28,127.2,127.11,127.01,126.89,126.76,126.61,126.46,126.29,126.11,125.91,125.71,125.49,125.26,125.02,124.76,124.5,124.22,123.93,123.64,123.33,123.01,122.68,122.34,121.99,121.64,121.27,120.89,120.51,120.11,119.63,119.2,118.86,118.48,117.93,117.53,117.1,116.55,116.07,115.53,115.14,114.7,114.23,113.69,113.22,112.71,112.26,111.58,111.12,110.65,110.09,109.67,108.93,108.51,107.99,107.44,106.8,106.29,105.74,105.16,104.85,104.1,103.43,103.06,102.63,101.95,101.39,100.66,99.87,99.24,98.81,98.24,97.74,97.12,96.54,95.87,95.26,94.76,94.31,93.71,93.01,92.54,91.88,90.49,90.13,89.79,89.42,89,88.53,87.83,87.03,86.59,85.96,85.44,84.9,84.12,83.53,83.14,82.64,82.23,81.79,81.32,80.82,80.08,79.38,78.87,78.49,77.78,77.14,76.64,76.05,75.4,74.98,74.47,74.08,73.43,72.75,72.23,71.65,71.2,70.67,70.12,69.54,69.12,68.71,68.21,67.85,67.21,66.9,66.44,66.04,65.47,65.09,64.74,64.48,63.93,63.41,62.95,62.5,62.15,61.82,61.43,61.06,60.86,60.54,60.27,59.86,59.54,59.23,58.94,58.65,58.37,58.09,57.83,57.58,57.34,57.11,56.89,56.67,56.47,56.28,56.1,55.93,55.77,55.63,55.49,55.36,55.25,55.14,55.05,54.97,54.9,54.84,54.8,54.76,54.74,54.73,54.73,54.74,54.76,54.79,54.84,54.89,54.96,55.04,55.13,55.23,55.35,55.47,55.61,55.75,55.91,56.08,56.25,56.44,56.64,56.85,57.07,57.3,57.54,57.79,58.05,58.31,58.59,58.88,59.17,59.48,59.79,60.19,60.49,60.71,60.99,61.37,61.76,62.09,62.42,62.84,63.34,63.74,64.25,64.66,64.93,65.35,65.93,66.34,66.7,67.09,67.61,68.1,68.41,68.93,69.36,69.85,70.46,71,71.47,71.91,72.53,73.17,73.72,74.27,74.68,75.21,75.69,76.25,76.9,77.41,77.98,78.66,79.07,79.62,80.29,81.03,81.44,81.99,82.35,82.73,83.24,83.7,84.25,85.07,85.51,86.11,86.67,87.17,87.92,88.6,89.15,89.47,89.83,90.17,90.52,91.93,92.56,93.04,93.72,94.32,94.76,95.27,95.87,96.54,97.09,97.72,98.2,98.79,99.2,99.78,100.61,101.34,101.89,102.45,103.03,103.36,104.01,104.76,105.1,105.6,106.19,106.69,107.29,107.86,108.42,108.78,109.51,110,110.47,110.98,111.38,112.13,112.5,113,113.55,114.06,114.43,115.04,115.33,115.84,116.41,116.76,117.28,117.69,118.27,118.66,119.1,119.38,119.94,120.32,120.71,121.08,121.45,121.81,122.16,122.51,122.84,123.16,123.47,123.77,124.06,124.35,124.62,124.87,125.12,125.36,125.58,125.79,126,126.18,126.36,126.52,126.67,126.81,126.94,127.05,127.15,127.23,127.31,127.37,127.41,127.45,127.46,127.47,127.46,127.44,127.41,127.36,127.3,127.22,127.13,127.03,126.92,126.79,126.65,126.5,126.33,126.15,125.96,125.76,125.54,125.31,125.07,124.82,124.56,124.29,124,123.71,123.4,123.09,122.76,122.42,122.08,121.72,121.36,120.98,120.6,120.21,119.85,119.27,118.94,118.56,118.15,117.61,117.17,116.63,116.26,115.69,115.21,114.85,114.3,113.9,113.34,112.79,112.35,111.77,111.18,110.82,110.2,109.75,108.99,108.59,108.1,107.59,106.97,106.41,105.98,105.24,104.93,104.47,103.6,103.16,102.73,102.18,101.56,100.78,100.02,99.35,98.87,98.44,97.85,97.25,96.67,96.13,95.39,94.86,94.41,93.77,93.12,92.6,92.29,90.56,90.21,89.86,89.5,89.18,88.63,87.95,87.2,86.69,86.13,85.52,85.07,84.24,83.68,83.23,82.71,82.32,81.95,81.41,80.98,80.17,79.49,78.98,78.59,77.9,77.26,76.81,76.17,75.57,75.13,74.56,74.19,73.53,73.07,72.36,71.75,71.28,70.82,70.32,69.68,69.26,68.79,68.29,67.98,67.49,66.98,66.53,66.16,65.66,65.17,64.79,64.54,64.1,63.48,63.19,62.61,62.25,61.96,61.52,61.19,60.89,60.6,60.3,59.94,59.62,59.31,59.01,58.72,58.43,58.16,57.9,57.64,57.4,57.16,56.94,56.72,56.52,56.33,56.14,55.97,55.81,55.66,55.52,55.39,55.28,55.17,55.07,54.99,54.92,54.86,54.81,54.77,54.74,54.73,54.73,54.73,54.75,54.78,54.83,54.88,54.95,55.02,55.11,55.21,55.32,55.44,55.58,55.72,55.87,56.04,56.21,56.4,56.6,56.8,57.02,57.25,57.48,57.73,57.99,58.25,58.53,58.81,59.1,59.41,59.72,60.06,60.44,60.64,60.94,61.31,61.7,62.01,62.37,62.72,63.28,63.55,64.17,64.58,64.84,65.29,65.8,66.24,66.61,67.03,67.55,68.03,68.33,68.83,69.28,69.75,70.35,70.86,71.32,71.78,72.4,73.09,73.54,74.19,74.56,75.13,75.56,76.16,76.79,77.22,77.86,78.56,78.94,79.46,80.12,80.9,81.35,81.84,82.25,82.66,83.16,83.55,84.13,84.91,85.44,85.95,86.57,87.01,87.79,88.5,88.95,89.39,89.75,90.09,90.44,91.67,92.51,92.93,93.65,94.21,94.67,95.14,95.68,96.42,96.89,97.56,98.08,98.68,99.09,99.64,100.47,101.19,101.77,102.33,102.9,103.27,103.84,104.65,105.02,105.47,106.09,106.57,107.16,107.74,108.31,108.7,109.07,109.91,110.34,110.9,111.29,111.92,112.4,112.85,113.46,113.94,114.34,114.93,115.25,115.75,116.34,116.65,117.2,117.62,118.17,118.58,118.95,119.28,119.86,120.22,120.61,120.99,121.36,121.72,122.08,122.42,122.76,123.08,123.39,123.7,123.99,124.28,124.55,124.81,125.06,125.3,125.53,125.74,125.95,126.14,126.32,126.48,126.64,126.78,126.91,127.02,127.12,127.21,127.29,127.35,127.4,127.44,127.46,127.47,127.46,127.45,127.41,127.37,127.31,127.24,127.15,127.06,126.94,126.82","mins":"490,490,489,489,489,489,489,488,488,487,487,486,486,485,484,484,483,482,481,480,479,478,477,476,475,473,472,471,470,468,467,465,465,463,461,460,458,457,456,454,452,451,448,448,446,444,441,440,439,437,435,433,432,429,429,427,424,423,421,420,418,415,412,409,408,407,464,462,460,459,456,454,453,451,448,446,446,438,437,436,435,435,433,430,428,426,424,422,420,417,415,414,412,411,410,408,407,404,401,399,398,396,393,392,389,387,386,384,383,380,379,376,374,372,371,369,366,365,363,362,361,359,357,356,355,353,351,350,349,348,345,345,342,341,340,339,338,337,336,335,334,333,332,331,330,330,329,328,327,327,326,325,325,324,324,323,323,322,322,322,322,321,321,321,321,321,321,321,321,321,321,322,322,322,322,323,323,324,324,325,325,326,326,327,328,328,329,330,331,331,332,333,334,335,336,337,338,339,340,341,342,343,344,346,346,347,348,350,351,352,353,355,356,358,359,360,361,362,364,365,366,368,369,370,371,372,373,375,377,378,379,381,383,384,386,387,388,389,391,393,393,395,398,398,399,401,404,404,405,406,406,407,408,409,412,413,414,415,416,418,421,421,422,422,422,422,427,430,430,433,434,435,435,436,439,440,441,443,444,445,446,449,451,453,454,456,456,457,460,461,462,464,465,467,468,470,471,471,474,476,477,478,480,482,423,425,427,428,430,431,433,435,436,438,439,441,443,444,445,448,449,450,452,453,455,456,458,459,461,462,463,465,466,467,469,470,471,472,473,475,476,477,478,479,480,481,482,482,483,484,485,485,486,487,487,488,488,488,489,489,489,489,490,490,490,490,490,490,489,489,489,489,488,488,487,487,486,486,485,484,484,483,482,481,480,479,478,477,476,475,473,473,472,471,469,467,466,465,463,461,461,459,458,456,454,453,452,449,448,446,445,443,441,440,438,436,434,432,430,429,428,424,423,422,420,418,416,413,410,408,407,405,403,401,399,396,394,453,451,449,447,446,438,437,436,435,435,433,431,429,426,424,422,421,417,416,414,412,411,410,409,407,405,402,400,399,396,395,392,390,388,386,384,383,381,379,377,374,373,371,369,367,365,364,362,361,359,357,356,355,354,352,350,349,348,346,345,343,342,341,340,338,337,336,336,334,333,332,332,331,330,329,328,327,327,326,325,325,324,324,323,323,323,322,322,322,321,321,321,321,321,321,321,321,321,321,322,322,322,322,323,323,323,324,324,325,326,326,327,327,328,329,330,330,331,332,333,334,335,336,337,338,339,340,341,342,343,344,345,346,347,348,349,350,351,352,355,355,358,359,360,360,362,364,365,366,367,369,369,371,372,373,375,376,378,379,380,382,384,386,387,388,389,391,392,393,395,397,398,399,401,402,404,405,406,406,407,407,409,410,412,414,415,416,418,419,421,422,422,422,422,425,430,430,432,433,434,435,436,438,439,441,442,444,444,445,448,450,452,454,455,456,457,460,461,461,464,464,466,468,469,470,471,474,475,477,478,480,482,483,485,487,488,490,491,432,434,436,438,439,440,443,444,445,447,449,450,452,453,455,456,457,459,460,462,463,464,466,467,468,470,471,472,473,474,475,477,478,479,480,480,481,482,483,484,484,485,486,486,487,487,488,488,489,489,489,489,490,490,490,490,490,490,489,489,489,489,488,488,487,487,486,486,485,485,484,483,482,481,481,480,479,478,477,476,474,473,472,471,469,468,467,465,463,461,461,459,458,456,455,453,452,449,448,446,445,444,441,440,438,436,434,432,430,429,428,425,423,422,420,418,416,414,410,408,407,405,404,401,400,397,455,454,452,450,448,446,443,437,437,436,435,434,431,429,426,425,423,421,418,416,414,413,412,411,409,408,405,403,400,399,398,395,392,391,388,386,385,383,382,379,377,375,373,371,370,367,365,364,362,361,360,358,356,355,354,352,351,350,349,347,345,343,342,341,340,338,337,336,336,335,334,333,332,331,330,329,328,328,327,326,326,325,324,324,323,323,323,322,322,322,321,321,321,321,321,321,321,321,321,321,321,322,322,322,323,323,323,324,324,325,325,326,327,327,328,329,329,330,331,332,333,334,335,335,336,337,338,339,341,342,343,344,345,346,347,348,349,350,351,352,354,355,357,359,359,360,361,363,364,366,366,368,369,371,371,372,374,376,377,379,380,382,383,385,387,387,388,390,392,393,395,396,398,399,400,402,404,405,406,406,406,407,409,409,412,413,415,416,417,419,421,422,422,422,422,422,430,430,431,432,434,435,436,438,439,441,442,444,444,445,447,449,452,454,455,456,456,458,461,461,463,464,465,467,469,470,471,474,475,476,478,479,482,483,484,486,488,489,431,431,433,435,437,439,440,442,443,445,446,448,450,451,453,454,456,457,459,460,461,463,464,465,467,468,469,471,472,473,474,475,476,477,478,479,480,481,482,483,484,484,485,486,486,487,487,488,488,489,489,489,489,490,490,490,490,490,490,489,489,489,489,488,488,488,487,487,486,485,485,484,483,483,482,481,480,479,478,477,476,474,473,472,471,469,468,467,465,464,462,461,460,458,457,455,453,452,450,448,447,445,444,441,440,438,437,434,433,431,429,429,426,423,422,421,419,417,414,411,409,408,406,404,402,400,457,455,454,453,450,448,446,444,438,437,436,435,434,433,430,427,426,423,422,420,417,415,414,412,411,410,408,406,404,401,399,398,395,393,391,389,387,385,384,382,380,377,375,373,372,370,368,366,364,363,361,360,358,357,355,354,352,351,350,349,347,345,344,342,341,340,339,337,337,336,335,334,333,332,331,330,329,329,328,327,326,326,325,325,324,324,323,323,322,322,322,321,321,321,321,321,321,321,321,321,321,321,322,322,322,323,323,323,324,324,325,325,326,326,327,328,329,329,330,331,332,333,333,334,335,336,337,338,339,340,341,342,344,345,346,347,347,349,350,351,352,353,355,356,358,359,360,361,363,364,365,366,368,369,370,371,372,374,376,377,378,379,381,383,385,386,387,388,390,391,393,394,396,398,398,400,402,404,405,406,406,406,407,408,409,412,413,414,416,416,419,421,422,422,422,422,422,428,430,431,432,434,435,436,437,439,440,442,443,444,445,446,449,452,453,454,456,456,458,461,461,462,464,465,467,469,470,471,473,475,476,478,479,481,482,484,486,487,428,431,431,433,435,436,438,439,442,443,445,446,448,449,451,452,454,455,457,458,460,461,462,464,465,466,468,469,470,471,473,474,475,476,477,478,479,480,481,482,483,483,484,485,486,486,487,487,488,488,488,489,489,489,489,490,490,490,490,490,489,489,489,489,488,488,488,487,487,486,486,485,484,483,483,482,481,480,479,478,477,476,475,473,472,471,470,468,467,465,465,463,461,460,458,457,456,454,452,450,448,448,445,444,441,440,439,437,435,433,432,429,429,427,424,423,421,420,417,414,411,409,408,406,404,402,460,459,456,454,453,451,448,446,446,438,437,436,435,435,433,430,427,426,424,422,420,417,415,414,412,411,410,408,407,404,401,399,398,396,393,392,389,387,386,384,383,380,379,376,374,372,371,369,366,365,363,362,361,359,357,356,355,353,351,350,349,348,345,345,342,341,340,339,338,337,336,335,334,333,332,331,330,330,329,328,327,327,326,325,325,324,324,323,323,322,322,322,322,321,321,321,321,321,321,321,321,321,321,322,322,322,322,323,323,324,324,325,325,326,326,327,328,328,329,330,331,332,332,333,334,335,336,337,338,339,340,341,342,343,345,346,346,347,348,350,351,352,353,355,356,358,359,360,361,363,364,365,366,368,369,370,371,372,373,375,377,378,379,381,383,384,386,387,388,389,391,393,394,395,398,398,399,401,404,404,405,406,406,407,408,409,412,413,414,415,416,419,421,421,422,422,422,422,427,430,430,433,434,435,435,437,439,440,442,443,444,445,446,449,451,453,454,456,456,458,460,461,462,464,465,467,468,470,471,471,475,476,477,478,481,482,483,485,427,428,430,431,433,435,436,438,439,441,443,444,445,448,449,450,452,453,455,456,458,459,461,462,463,465,466,467,469,470,471,472,473,475,476,477,478,479,480,481,482,482,483,484,485,485,486,487,487,488,488,488,489,489,489,489,490,490,490","windows":[{"id":"w-2026-03-11","firstDate":"2026-03-11","lastDate":"2026-03-30","peakDate":"2026-03-19","peakScore":99.38,"dayCount":20},{"id":"w-2026-09-12","firstDate":"2026-09-12","lastDate":"2026-10-02","peakDate":"2026-09-23","peakScore":98.09,"dayCount":21},{"id":"w-2027-03-11","firstDate":"2027-03-11","lastDate":"2027-03-30","peakDate":"2027-03-19","peakScore":99.33,"dayCount":20},{"id":"w-2027-09-13","firstDate":"2027-09-13","lastDate":"2027-10-02","peakDate":"2027-09-23","peakScore":97.35,"dayCount":20},{"id":"w-2028-03-10","firstDate":"2028-03-10","lastDate":"2028-03-29","peakDate":"2028-03-19","peakScore":97.85,"dayCount":20},{"id":"w-2028-09-12","firstDate":"2028-09-12","lastDate":"2028-10-01","peakDate":"2028-09-23","peakScore":99.56,"dayCount":20},{"id":"w-2029-03-11","firstDate":"2029-03-11","lastDate":"2029-03-30","peakDate":"2029-03-19","peakScore":98.59,"dayCount":20},{"id":"w-2029-09-12","firstDate":"2029-09-12","lastDate":"2029-10-01","peakDate":"2029-09-23","peakScore":98.87,"dayCount":20},{"id":"w-2030-03-11","firstDate":"2030-03-11","lastDate":"2030-03-30","peakDate":"2030-03-19","peakScore":99.27,"dayCount":20},{"id":"w-2030-09-12","firstDate":"2030-09-12","lastDate":"2030-10-02","peakDate":"2030-09-23","peakScore":98.18,"dayCount":21}],"notch":{"candidateId":"notch-091","azimuthLeft":80.95,"azimuthRight":104.4,"azimuthCenter":90.65,"widthDeg":23.45,"validated":true},"threshold":50};
+
+      const numbers = (s) => s.split(",").map(Number);
+
+      const HORIZON = numbers(RAW.horizon); // elevation °, azimuth 60 + 0.1·i
+      const AZ0 = RAW.horizonAz0;
+      const AZ_STEP = RAW.horizonStep;
+      const AZ_MAX = AZ0 + AZ_STEP * (HORIZON.length - 1);
+
+      const SCORES = numbers(RAW.scores);
+      const CROSS_AZ = numbers(RAW.azs);
+      const CROSS_MIN = numbers(RAW.mins); // local minutes after midnight
+      const WINDOWS = RAW.windows;
+      const NOTCH = RAW.notch;
+
+      const START_MS = Date.parse(RAW.startDate + "T00:00:00Z");
+      const DAY_MS = 86400000;
+      const LAST_INDEX = SCORES.length - 1;
+      const LAT = 47.70765;
+
+      /* Vertical relief is exaggerated by this constant so a ridge whose whole
+         profile spans 1.1° of elevation is legible. Stated in the colophon. */
+      const EXAGGERATION = 1.6;
+
+      /* Where the light comes to rest: two minutes past the published crossing,
+         when the disc has broken the ridge but has not yet left the notch. */
+      const REST_T = 2;
+      const SUN_DIAMETER_DEG = 0.5334;
+
+      /* ==============================================================
+         Dates
+         ============================================================== */
+      const dateAt = (i) => new Date(START_MS + i * DAY_MS).toISOString().slice(0, 10);
+      const indexOf = (iso) => Math.round((Date.parse(iso + "T00:00:00Z") - START_MS) / DAY_MS);
+      const clampIndex = (i) => Math.min(LAST_INDEX, Math.max(0, Math.round(i)));
+
+      const longDate = new Intl.DateTimeFormat("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+      const shortDate = new Intl.DateTimeFormat("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+      const midDate = new Intl.DateTimeFormat("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+      const dayMonth = new Intl.DateTimeFormat("en-US", {
+        month: "long",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+      const noonOf = (i) => new Date(START_MS + i * DAY_MS + DAY_MS / 2);
+
+      function clock(minutes) {
+        const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
+        const h = Math.floor(m / 60);
+        return h + ":" + String(m % 60).padStart(2, "0");
+      }
+
+      /* ==============================================================
+         Geometry: the ridge, and the sun's track across it
+         ============================================================== */
+      function ridgeElevation(az) {
+        const f = (az - AZ0) / AZ_STEP;
+        if (f <= 0) return HORIZON[0];
+        if (f >= HORIZON.length - 1) return HORIZON[HORIZON.length - 1];
+        const i = Math.floor(f);
+        return HORIZON[i] + (HORIZON[i + 1] - HORIZON[i]) * (f - i);
+      }
+
+      /** Solar declination for a day index — textbook approximation. */
+      function declination(dayIndex) {
+        const d = new Date(START_MS + dayIndex * DAY_MS);
+        const n = Math.floor((d - Date.UTC(d.getUTCFullYear(), 0, 0)) / DAY_MS);
+        return 23.44 * Math.sin(((2 * Math.PI) / 365.25) * (n - 80.5));
+      }
+
+      /**
+       * The angle the sun's rising path makes with the horizon at this
+       * latitude: arccos(sin φ / cos δ). ~42° at the equinoxes.
+       */
+      function pathGeometry(dayIndex) {
+        const dec = (declination(dayIndex) * Math.PI) / 180;
+        const phi = (LAT * Math.PI) / 180;
+        const c = Math.min(0.999, Math.max(-0.999, Math.sin(phi) / Math.cos(dec)));
+        const angle = Math.acos(c);
+        const arcPerMin = 0.25 * Math.cos(dec); // 15°/hr along the diurnal path
+        return {
+          angle,
+          dAlt: arcPerMin * Math.sin(angle),
+          dAz: arcPerMin * Math.cos(angle),
+        };
+      }
+
+      /**
+       * Where the sun is `t` minutes from the published crossing. At t = 0 the
+       * upper limb sits exactly on the ridge at the almanac's crossing azimuth,
+       * which is what the published time means.
+       */
+      function sunAt(dayIndex, t) {
+        const g = pathGeometry(dayIndex);
+        const az0 = CROSS_AZ[dayIndex];
+        const alt0 = ridgeElevation(az0) - SUN_DIAMETER_DEG / 2;
+        return { az: az0 + g.dAz * t, alt: alt0 + g.dAlt * t };
+      }
+
+      /* ==============================================================
+         Sky palette — keyframes by the sun's altitude above the true
+         horizon. Five stops, zenith first. Hand-mixed against Cascade
+         dawns: indigo, slate, the green-cyan twilight arch, plum, amber.
+         ============================================================== */
+      /* The base gradient stays cool all the way down. Warmth is not a band
+         painted across the whole horizon — it belongs to the sun, and only to
+         the stretch of ridge the sun is behind. The blooms carry it. */
+      const SKY = [
+        [-12, ["#04060e", "#070c1a", "#0c1428", "#111a2e", "#171e30"]],
+        [-8, ["#050810", "#0a1122", "#111d38", "#1a2942", "#20263c"]],
+        [-5.5, ["#070b18", "#0d1730", "#17284b", "#27395a", "#32354b"]],
+        [-3.5, ["#090e1e", "#101d3a", "#1c3159", "#31486a", "#443f52"]],
+        [-2, ["#0b1224", "#142443", "#233c67", "#405270", "#564956"]],
+        [-0.9, ["#0e1729", "#182b4c", "#2b4471", "#4d5f7c", "#674f56"]],
+        [-0.1, ["#101b2f", "#1c3256", "#334c79", "#5c6c86", "#775757"]],
+        [0.9, ["#132033", "#22395e", "#3c5683", "#6f7c92", "#8a675e"]],
+        [2.5, ["#17263c", "#284167", "#48628d", "#8593a5", "#a2806c"]],
+        [6, ["#1d2f48", "#2f4c74", "#56709b", "#a3b0bd", "#bfa088"]],
+      ];
+
+      const BLOOM = [
+        [-12, "#161a30", "#1d1c33", 0],
+        [-8, "#22254a", "#2b2646", 0],
+        [-5.5, "#382e57", "#4a3350", 0],
+        [-3.5, "#583a54", "#7a4048", 0.04],
+        [-2, "#7a4438", "#b25a3a", 0.13],
+        [-0.9, "#96513c", "#d97a38", 0.3],
+        [-0.1, "#a55c3e", "#f0913f", 0.46],
+        [0.9, "#b26a42", "#ffab52", 0.62],
+        [2.5, "#bc7a4c", "#ffc274", 0.72],
+        [6, "#c99a6c", "#ffdca4", 0.8],
+      ];
+
+      const toLinear = (v) => Math.pow(v / 255, 2.2);
+      const toSrgb = (v) => Math.round(Math.pow(Math.max(0, v), 1 / 2.2) * 255);
+
+      function parseHex(hex) {
+        const n = parseInt(hex.slice(1), 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      }
+
+      /** Blend two hex colours in linear light so midtones stay luminous. */
+      function mix(a, b, t) {
+        const ca = parseHex(a);
+        const cb = parseHex(b);
+        const out = [0, 1, 2].map((i) =>
+          toSrgb(toLinear(ca[i]) + (toLinear(cb[i]) - toLinear(ca[i])) * t),
+        );
+        return "rgb(" + out.join(" ") + ")";
+      }
+
+      function frame(table, h) {
+        let i = 0;
+        while (i < table.length - 2 && h > table[i + 1][0]) i += 1;
+        const [h0] = table[i];
+        const [h1] = table[i + 1];
+        const t = Math.min(1, Math.max(0, (h - h0) / (h1 - h0)));
+        return { lo: table[i], hi: table[i + 1], t };
+      }
+
+      const smoothstep = (a, b, x) => {
+        const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+        return t * t * (3 - 2 * t);
+      };
+
+      /* ==============================================================
+         Elements
+         ============================================================== */
+      const $ = (id) => document.getElementById(id);
+      const root = document.documentElement;
+      const scene = $("scene");
+      const dateRail = $("date-rail");
+      const lightRail = $("light-rail");
+
+      const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      /* Stars, in normalised coordinates so a resize is free. */
+      const STARS = (() => {
+        let seed = 20260923;
+        const rnd = () => {
+          seed = (seed * 1664525 + 1013904223) % 4294967296;
+          return seed / 4294967296;
+        };
+        return Array.from({ length: 260 }, () => ({
+          x: rnd(),
+          y: Math.pow(rnd(), 1.5),
+          r: 0.35 + Math.pow(rnd(), 2.4) * 1.15,
+          o: 0.2 + rnd() * 0.8,
+        }));
+      })();
+
+      function buildStars() {
+        const g = $("stars");
+        g.replaceChildren();
+        for (const s of STARS) {
+          const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          c.setAttribute("class", "star");
+          c.setAttribute("r", s.r.toFixed(2));
+          c.setAttribute("opacity", s.o.toFixed(2));
+          g.append(c);
+        }
+      }
+
+      function placeStars(w, ridgeY) {
+        const nodes = $("stars").children;
+        for (let i = 0; i < STARS.length; i += 1) {
+          nodes[i].setAttribute("cx", (STARS[i].x * w).toFixed(1));
+          nodes[i].setAttribute("cy", (STARS[i].y * ridgeY * 0.94).toFixed(1));
+        }
+      }
+
+      /* ==============================================================
+         State
+         ============================================================== */
+      /* "Today" is today on Goat Hill, not in UTC — at 5pm Pacific the UTC date
+         has already rolled over, and this page's whole job is naming a morning. */
+      const laToday = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Los_Angeles",
+      }).format(new Date());
+      const todayIndex = clampIndex(indexOf(laToday));
+
+      function windowFor(index) {
+        const iso = dateAt(index);
+        return (
+          WINDOWS.find((w) => iso >= w.firstDate && iso <= w.lastDate) ||
+          WINDOWS.find((w) => w.firstDate > iso) ||
+          WINDOWS[WINDOWS.length - 1]
+        );
+      }
+
+      const openingWindow = windowFor(todayIndex);
+      const state = {
+        index: clampIndex(indexOf(openingWindow.peakDate)),
+        t: REST_T,
+        span: 0,
+        viewCenter: NOTCH.azimuthCenter,
+      };
+
+      /** The frame breathes: it always holds both the notch and the sun. */
+      function targetSpan(index) {
+        const off = Math.abs(CROSS_AZ[index] - NOTCH.azimuthCenter);
+        const narrow = innerWidth < 760;
+        return Math.min(
+          narrow ? 38 : 58,
+          Math.max(narrow ? 7 : 15, off * 2 + (narrow ? 6 : 13)),
+        );
+      }
+      function targetCenter(index) {
+        return (CROSS_AZ[index] + NOTCH.azimuthCenter) / 2;
+      }
+
+      state.span = targetSpan(state.index);
+      state.viewCenter = targetCenter(state.index);
+
+      /* ==============================================================
+         Draw
+         ============================================================== */
+      let ridgeY = 0;
+
+      /**
+       * The ridge line is the seam between the sky and the instrument, so it is
+       * measured, never assumed. On a wide screen the whole page is one frame
+       * and the horizon lands wherever the instrument begins. On a narrow one
+       * the horizon holds a fixed place in the viewport and the instrument is
+       * padded down to meet it.
+       */
+      function measure() {
+        const land = document.querySelector(".land");
+        ridgeY = Math.round(innerHeight * (innerWidth >= 900 ? 0.53 : 0.58));
+        const current = parseFloat(land.style.marginTop) || 0;
+        /* Measure from a zeroed margin every time, so the offset is computed
+           against a fixed baseline and never compounds with the observer. */
+        land.style.marginTop = "0px";
+        const docTop = land.getBoundingClientRect().top + scrollY;
+        const want = Math.min(
+          innerHeight,
+          Math.max(0, Math.round(ridgeY + 30 - docTop)),
+        );
+        land.style.marginTop = (Math.abs(want - current) > 1 ? want : current) + "px";
+      }
+
+      function draw() {
+        const w = innerWidth;
+        const h = innerHeight;
+        const i = state.index;
+
+        scene.setAttribute("viewBox", `0 0 ${w} ${h}`);
+
+        const span = state.span;
+        const pxPerAz = w / span;
+        const pxPerAlt = pxPerAz * EXAGGERATION;
+        const azLeft = state.viewCenter - span / 2;
+
+        const X = (az) => (az - azLeft) * pxPerAz;
+
+        /* Anchor the vertical mapping on the lowest ridge point in frame, so
+           the deepest notch always clears the instrument below it. */
+        let lowest = Infinity;
+        let highest = -Infinity;
+        const step = Math.max(AZ_STEP, span / 900);
+        for (let az = azLeft; az <= azLeft + span; az += step) {
+          const e = ridgeElevation(Math.min(AZ_MAX, Math.max(AZ0, az)));
+          if (e < lowest) lowest = e;
+          if (e > highest) highest = e;
+        }
+        const Y = (alt) => ridgeY - (alt - lowest) * pxPerAlt;
+
+        /* --- terrain ------------------------------------------------ */
+        let d = "";
+        for (let az = azLeft; az <= azLeft + span + step; az += step) {
+          const clamped = Math.min(AZ_MAX, Math.max(AZ0, az));
+          d += (d ? "L" : "M") + X(az).toFixed(1) + " " + Y(ridgeElevation(clamped)).toFixed(1);
+        }
+        /* The land closes well below the viewport: the SVG clips it, and a
+           stale viewport height can never leave a seam at the bottom. */
+        const ridgeLine = d;
+        const floor = h + 900;
+        $("terrainShape").setAttribute("d", `${d}L${w} ${floor}L0 ${floor}Z`);
+        $("haze").setAttribute("d", `${d}L${w} ${floor}L0 ${floor}Z`);
+        $("rimSoft").setAttribute("d", ridgeLine);
+        $("rimSharp").setAttribute("d", ridgeLine);
+
+        /* --- the sun and its track ---------------------------------- */
+        const sun = sunAt(i, state.t);
+        const sunX = X(sun.az);
+        const sunY = Y(sun.alt);
+        const sunR = (SUN_DIAMETER_DEG / 2) * Math.sqrt(pxPerAz * pxPerAlt);
+        const sc = $("sun");
+        sc.setAttribute("cx", sunX.toFixed(1));
+        sc.setAttribute("cy", sunY.toFixed(1));
+        sc.setAttribute("r", sunR.toFixed(1));
+
+        /* The track runs from ~150px under the ridge (dashed, read as "behind
+           the mountain") to well up into the sky. */
+        const g = pathGeometry(i);
+        const tLow = Math.max(
+          -44,
+          (lowest - 150 / pxPerAlt - sunAt(i, 0).alt) / g.dAlt,
+        );
+        const a = sunAt(i, Math.min(tLow, state.t));
+        const b = sunAt(i, state.t + 52);
+        const track = `M${X(a.az).toFixed(1)} ${Y(a.alt).toFixed(1)}L${X(b.az).toFixed(1)} ${Y(b.alt).toFixed(1)}`;
+        $("trackFull").setAttribute("d", track);
+        $("trackBelow").setAttribute("d", track);
+
+        /* --- the notch's bearing mark -------------------------------- */
+        const markX = X(NOTCH.azimuthCenter);
+        const mark = $("notchMark");
+        mark.setAttribute("x1", markX.toFixed(1));
+        mark.setAttribute("x2", markX.toFixed(1));
+        mark.setAttribute("y1", Math.max(0, Y(highest + 0.55)).toFixed(1));
+        mark.setAttribute("y2", Y(ridgeElevation(NOTCH.azimuthCenter)).toFixed(1));
+
+        /* --- light ---------------------------------------------------- */
+        const hSun = sun.alt; // altitude above the true horizon
+        const sky = frame(SKY, hSun);
+        for (let k = 0; k < 5; k += 1) {
+          root.style.setProperty("--s" + k, mix(sky.lo[1][k], sky.hi[1][k], sky.t));
+        }
+        const bl = frame(BLOOM, hSun);
+        root.style.setProperty("--bloom-a", mix(bl.lo[1], bl.hi[1], bl.t));
+        root.style.setProperty("--bloom-b", mix(bl.lo[2], bl.hi[2], bl.t));
+        root.style.setProperty(
+          "--bloom-core-op",
+          (bl.lo[3] + (bl.hi[3] - bl.lo[3]) * bl.t).toFixed(3),
+        );
+        root.style.setProperty("--sun-x", ((sunX / w) * 100).toFixed(2) + "%");
+        root.style.setProperty("--ridge-y", ridgeY.toFixed(0) + "px");
+        root.style.setProperty("--star-op", (1 - smoothstep(-11, -3.5, hSun)).toFixed(3));
+
+        /* The rim: brightest where the sun is about to break, and only there. */
+        const rimW = Math.max(80, span * pxPerAz * 0.14);
+        const grad = $("rimGrad");
+        grad.setAttribute("x1", (sunX - rimW).toFixed(1));
+        grad.setAttribute("x2", (sunX + rimW).toFixed(1));
+        grad.setAttribute("y1", "0");
+        grad.setAttribute("y2", "0");
+        const rim = smoothstep(-4.5, -0.15, hSun) * (1 - smoothstep(0.6, 3.2, hSun));
+        $("rimSoft").setAttribute("opacity", (rim * 0.6).toFixed(3));
+        $("rimSharp").setAttribute("opacity", (rim * 0.5).toFixed(3));
+
+        /* Terrain and its distance haze take their cast from the sky. */
+        const nightTerrain = "#04070a";
+        const dayTerrain = "#0a1113";
+        const lit = smoothstep(-6, 1.5, hSun);
+        const terrainColor = mix(nightTerrain, dayTerrain, lit);
+        $("terrainShape").setAttribute("fill", terrainColor);
+        root.style.setProperty("--land-bg", terrainColor);
+        const horizonStop = mix(sky.lo[1][4], sky.hi[1][4], sky.t);
+        $("haze").setAttribute("fill", horizonStop);
+        $("haze").setAttribute("opacity", (0.13 + 0.17 * lit).toFixed(2));
+        $("haze").setAttribute("transform", "translate(0 -7)");
+
+        placeStars(w, ridgeY);
+
+        $("scale-note").textContent =
+          `Design prototype. The ridge, the scores and the crossing times are the ` +
+          `repo's computed data; the sky is painted. This view spans ${span.toFixed(1)}° ` +
+          `of azimuth, vertical relief exaggerated ${EXAGGERATION.toFixed(1)}× — the whole ` +
+          `ridge rises only 1.1° from 46 km away.`;
+      }
+
+      /* ==============================================================
+         Copy
+         ============================================================== */
+      function inNotch(index) {
+        const az = CROSS_AZ[index];
+        return az >= NOTCH.azimuthLeft && az <= NOTCH.azimuthRight;
+      }
+
+      function offsetPhrase(index) {
+        const off = CROSS_AZ[index] - NOTCH.azimuthCenter;
+        const dir = off < 0 ? "north" : "south";
+        return `${Math.abs(off).toFixed(0)}° ${dir} of the notch`;
+      }
+
+      function headline(index) {
+        const score = SCORES[index];
+        const time = clock(CROSS_MIN[index]);
+        if (CROSS_MIN[index] < 0) return "No ridge crossing is published for this morning.";
+        if (inNotch(index) && score >= 80) return `The sun comes up inside the notch at ${time}.`;
+        if (inNotch(index) && score >= 50) return `The sun comes up just inside the notch at ${time}.`;
+        if (inNotch(index) && score > 0)
+          return `The sun clears the ridge at ${time}, on the notch's shoulder.`;
+        return `The sun clears the ridge at ${time}, ${offsetPhrase(index)}.`;
+      }
+
+      function renderVerdict() {
+        const i = state.index;
+        const score = SCORES[i];
+        const w = windowFor(i);
+        const iso = dateAt(i);
+        const inThisWindow = iso >= w.firstDate && iso <= w.lastDate;
+        const isPeak = iso === w.peakDate;
+
+        $("verdict-headline").textContent = headline(i);
+
+        let when = longDate.format(noonOf(i));
+        if (inThisWindow) {
+          when += isPeak
+            ? ` — the peak of a window running ${dayMonth.format(noonOf(indexOf(w.firstDate)))} to ${dayMonth.format(noonOf(indexOf(w.lastDate)))}.`
+            : ` — day ${indexOf(iso) - indexOf(w.firstDate) + 1} of ${w.dayCount} in this window.`;
+        } else {
+          when += ` — outside a window. The next opens ${midDate.format(noonOf(indexOf(w.firstDate)))}.`;
+        }
+        $("verdict-when").textContent = when;
+
+        $("verdict-score-num").textContent = String(Math.round(score));
+        $("verdict-meter").style.setProperty("--score", score.toFixed(1));
+
+        const outlook = $("verdict-outlook");
+        outlook.replaceChildren();
+        const daysOut = i - todayIndex;
+        const label = document.createElement("mark");
+        label.textContent = "Placeholder";
+        if (daysOut >= 0 && daysOut <= 10) {
+          outlook.append("Sky outlook: ", label,
+            ". This prototype makes no live forecast call.");
+        } else {
+          outlook.append("Climatology: ", label,
+            ". The clear-morning share for this window is not computed yet.");
+        }
+      }
+
+      function renderMornings() {
+        const w = windowFor(state.index);
+        const first = indexOf(w.firstDate);
+        const last = indexOf(w.lastDate);
+        const days = [];
+        for (let i = first; i <= last; i += 1) days.push(i);
+        const ranked = days.slice().sort((a, b) => SCORES[b] - SCORES[a]);
+        const best = ranked[0];
+        const backup = ranked[1];
+        const shown = ranked.slice(0, 5).sort((a, b) => a - b);
+
+        const list = $("mornings-list");
+        list.replaceChildren();
+        for (const i of shown) {
+          const li = document.createElement("li");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "m-btn";
+          btn.dataset.index = String(i);
+          if (i === state.index) btn.setAttribute("aria-current", "true");
+
+          const flag = document.createElement("span");
+          flag.className = "m-flag";
+          flag.textContent = i === best ? "Best" : i === backup ? "Backup" : "";
+
+          const date = document.createElement("span");
+          date.className = "m-date";
+          date.textContent = shortDate.format(noonOf(i));
+
+          const time = document.createElement("span");
+          time.className = "m-time";
+          time.textContent =
+            CROSS_MIN[i] < 0
+              ? "no crossing published"
+              : (inNotch(i) ? "in the notch " : "clears the ridge ") + clock(CROSS_MIN[i]);
+
+          const foot = document.createElement("span");
+          foot.className = "m-foot";
+          const word = document.createElement("span");
+          word.textContent = "alignment";
+          const num = document.createElement("b");
+          num.textContent = String(Math.round(SCORES[i]));
+          foot.append(word, num);
+
+          const meter = document.createElement("span");
+          meter.className = "m-meter";
+          meter.style.setProperty("--score", SCORES[i].toFixed(1));
+          meter.append(document.createElement("i"));
+
+          btn.append(flag, date, time, foot, meter);
+          btn.setAttribute(
+            "aria-label",
+            `${longDate.format(noonOf(i))}, alignment ${Math.round(SCORES[i])} of 100` +
+              (i === best ? ", best morning" : i === backup ? ", backup morning" : ""),
+          );
+          li.append(btn);
+          list.append(li);
+        }
+
+        $("mornings-note").textContent =
+          `the five strongest of ${w.dayCount}, ${dayMonth.format(noonOf(first))} to ` +
+          `${dayMonth.format(noonOf(last))} — pick one and the sky above becomes that morning`;
+      }
+
+      function renderReadouts() {
+        const i = state.index;
+        dateRail.value = String(i);
+        dateRail.setAttribute("aria-valuetext", longDate.format(noonOf(i)));
+        $("date-pick").value = dateAt(i);
+        $("date-read").textContent = shortDate.format(noonOf(i)) + " " + dateAt(i).slice(0, 4);
+
+        const t = Math.round(state.t); // the scene runs on fractions; the readout does not
+        const shown = CROSS_MIN[i] < 0 ? null : clock(CROSS_MIN[i] + t);
+        const rel =
+          t === 0
+            ? "first light"
+            : t < 0
+              ? `${-t} min before`
+              : `${t} min after`;
+        $("light-read").textContent = (shown ? shown + " · " : "") + rel;
+        lightRail.value = String(t);
+        lightRail.setAttribute(
+          "aria-valuetext",
+          t === 0
+            ? "the moment the sun's upper limb reaches the ridge"
+            : `${Math.abs(t)} minutes ${t < 0 ? "before" : "after"} the sun reaches the ridge`,
+        );
+        lightRail.style.setProperty(
+          "--p",
+          (((t - Number(lightRail.min)) / (Number(lightRail.max) - Number(lightRail.min))) * 100).toFixed(1) + "%",
+        );
+
+        scene.setAttribute(
+          "aria-label",
+          `The eastern ridge from Goat Hill on ${longDate.format(noonOf(i))}, with the sun ` +
+            `${t === 0 ? "reaching the ridge line" : `${Math.abs(t)} minutes ${t < 0 ? "below" : "above"} it`} ` +
+            `at azimuth ${CROSS_AZ[i].toFixed(1)}°.`,
+        );
+      }
+
+      /* ==============================================================
+         Update loop
+         ============================================================== */
+      let pending = false;
+      function schedule() {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(() => {
+          pending = false;
+          state.span += (targetSpan(state.index) - state.span) * (reduceMotion ? 1 : 0.28);
+          state.viewCenter += (targetCenter(state.index) - state.viewCenter) * (reduceMotion ? 1 : 0.28);
+          draw();
+          if (Math.abs(targetSpan(state.index) - state.span) > 0.02) schedule();
+        });
+      }
+
+      function setIndex(i, announce) {
+        const next = clampIndex(i);
+        if (next === state.index) return;
+        state.index = next;
+        renderVerdict();
+        renderMornings();
+        renderReadouts();
+        if (announce) $("scrub-status").textContent = longDate.format(noonOf(next));
+        schedule();
+      }
+
+      function setT(t) {
+        state.t = Math.max(-45, Math.min(15, Math.round(t)));
+        renderReadouts();
+        schedule();
+      }
+
+      /* ==============================================================
+         Controls — native, keyboard-first, 44px targets
+         ============================================================== */
+      dateRail.addEventListener("input", () => setIndex(Number(dateRail.value), false));
+      dateRail.addEventListener("change", () => setIndex(Number(dateRail.value), true));
+      lightRail.addEventListener("input", () => setT(Number(lightRail.value)));
+
+      $("prev-day").addEventListener("click", () => setIndex(state.index - 1, true));
+      $("next-day").addEventListener("click", () => setIndex(state.index + 1, true));
+      $("go-today").addEventListener("click", () => setIndex(todayIndex, true));
+      $("go-peak").addEventListener("click", () =>
+        setIndex(indexOf(windowFor(state.index).peakDate), true),
+      );
+      $("date-pick").addEventListener("change", (e) => {
+        const v = e.target.value;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+          renderReadouts();
+          return;
+        }
+        const want = indexOf(v);
+        const got = clampIndex(want);
+        if (want !== got) {
+          $("scrub-status").textContent =
+            `${v} is outside the almanac; showing ${longDate.format(noonOf(got))}.`;
+        }
+        setIndex(got, want === got);
+      });
+      $("mornings-list").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-index]");
+        if (btn) setIndex(Number(btn.dataset.index), true);
+      });
+
+      const remeasure = () => {
+        measure();
+        schedule();
+      };
+      addEventListener("resize", remeasure);
+      /* The ridge line is pinned to the top of the instrument, so anything that
+         moves the instrument — a resize, or the display face finally arriving —
+         has to move the horizon with it. */
+      new ResizeObserver(remeasure).observe(document.body);
+      document.fonts?.ready.then(remeasure);
+
+      /* ==============================================================
+         Boot — the one authored moment: the light comes up.
+         ============================================================== */
+      function buildTicks() {
+        const box = $("rail-ticks");
+        box.replaceChildren();
+        for (const w of WINDOWS) {
+          const a = indexOf(w.firstDate) / LAST_INDEX;
+          const b = indexOf(w.lastDate) / LAST_INDEX;
+          const i = document.createElement("i");
+          i.style.left = (a * 100).toFixed(3) + "%";
+          i.style.width = Math.max(0.35, (b - a) * 100).toFixed(3) + "%";
+          box.append(i);
+        }
+      }
+
+      buildStars();
+      buildTicks();
+      measure();
+      renderVerdict();
+      renderMornings();
+      renderReadouts();
+
+      if (reduceMotion) {
+        state.t = REST_T;
+        renderReadouts();
+        draw();
+      } else {
+        state.t = -44;
+        const from = state.t;
+        const start = performance.now();
+        const DURATION = 2700;
+        const tick = (now) => {
+          const p = Math.min(1, (now - start) / DURATION);
+          const eased = 1 - Math.pow(2, -9 * p);
+          state.t = from + (REST_T - from) * eased;
+          renderReadouts();
+          draw();
+          if (p < 1) requestAnimationFrame(tick);
+          else {
+            state.t = REST_T;
+            renderReadouts();
+            draw();
+          }
+        };
+        requestAnimationFrame(tick);
+      }
+    </script>
+  </body>
+</html>

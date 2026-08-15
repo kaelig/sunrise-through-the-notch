@@ -1,0 +1,682 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-08-15T05:24:39Z",
+  "title": "Design System: Sunrise Through the Notch",
+  "extensions": {
+    "colorMeta": {
+      "ink": {
+        "role": "neutral",
+        "displayName": "First Light Ink",
+        "canonical": "#f6ece0",
+        "tonalRamp": [
+          "oklch(15% 0.025 75)",
+          "oklch(26% 0.025 75)",
+          "oklch(37% 0.025 75)",
+          "oklch(48% 0.025 75)",
+          "oklch(59% 0.025 75)",
+          "oklch(70% 0.025 75)",
+          "oklch(82% 0.025 75)",
+          "oklch(95% 0.025 75)"
+        ]
+      },
+      "ink-sky": {
+        "role": "neutral",
+        "displayName": "Sky Ink",
+        "canonical": "#d6dcec",
+        "tonalRamp": [
+          "oklch(15% 0.022 265)",
+          "oklch(26% 0.022 265)",
+          "oklch(37% 0.022 265)",
+          "oklch(48% 0.022 265)",
+          "oklch(59% 0.022 265)",
+          "oklch(70% 0.022 265)",
+          "oklch(82% 0.022 265)",
+          "oklch(95% 0.022 265)"
+        ]
+      },
+      "ink-land": {
+        "role": "neutral",
+        "displayName": "Land Ink",
+        "canonical": "#93a3a6",
+        "tonalRamp": [
+          "oklch(15% 0.015 205)",
+          "oklch(26% 0.015 205)",
+          "oklch(37% 0.015 205)",
+          "oklch(48% 0.015 205)",
+          "oklch(59% 0.015 205)",
+          "oklch(70% 0.015 205)",
+          "oklch(82% 0.015 205)",
+          "oklch(95% 0.015 205)"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Hairline Rule",
+        "canonical": "color-mix(in oklab, #93a3a6 22%, transparent)",
+        "tonalRamp": [
+          "oklch(15% 0.015 205)",
+          "oklch(26% 0.015 205)",
+          "oklch(37% 0.015 205)",
+          "oklch(48% 0.015 205)",
+          "oklch(59% 0.015 205)",
+          "oklch(70% 0.015 205)",
+          "oklch(82% 0.015 205)",
+          "oklch(95% 0.015 205)"
+        ]
+      },
+      "amber": {
+        "role": "primary",
+        "displayName": "Signal Amber",
+        "canonical": "#ffb45e",
+        "tonalRamp": [
+          "oklch(15% 0.13 65)",
+          "oklch(26% 0.13 65)",
+          "oklch(37% 0.13 65)",
+          "oklch(48% 0.13 65)",
+          "oklch(59% 0.13 65)",
+          "oklch(70% 0.13 65)",
+          "oklch(82% 0.13 65)",
+          "oklch(95% 0.13 65)"
+        ]
+      },
+      "amber-deep": {
+        "role": "primary",
+        "displayName": "Ember Deep",
+        "canonical": "#4a2f12",
+        "tonalRamp": [
+          "oklch(15% 0.06 62)",
+          "oklch(26% 0.06 62)",
+          "oklch(37% 0.06 62)",
+          "oklch(48% 0.06 62)",
+          "oklch(59% 0.06 62)",
+          "oklch(70% 0.06 62)",
+          "oklch(82% 0.06 62)",
+          "oklch(95% 0.06 62)"
+        ]
+      },
+      "sun-core": {
+        "role": "primary",
+        "displayName": "Sun Core",
+        "canonical": "#ffcf8a",
+        "tonalRamp": [
+          "oklch(15% 0.10 72)",
+          "oklch(26% 0.10 72)",
+          "oklch(37% 0.10 72)",
+          "oklch(48% 0.10 72)",
+          "oklch(59% 0.10 72)",
+          "oklch(70% 0.10 72)",
+          "oklch(82% 0.10 72)",
+          "oklch(95% 0.10 72)"
+        ]
+      },
+      "land-bg": {
+        "role": "neutral",
+        "displayName": "Ridge Ground",
+        "canonical": "#070c0d",
+        "sceneWritten": true,
+        "range": [
+          "#04070a",
+          "#0a1113"
+        ],
+        "tonalRamp": [
+          "oklch(15% 0.012 200)",
+          "oklch(26% 0.012 200)",
+          "oklch(37% 0.012 200)",
+          "oklch(48% 0.012 200)",
+          "oklch(59% 0.012 200)",
+          "oklch(70% 0.012 200)",
+          "oklch(82% 0.012 200)",
+          "oklch(95% 0.012 200)"
+        ]
+      },
+      "sky-zenith": {
+        "role": "tertiary",
+        "displayName": "Zenith",
+        "canonical": "#04060e",
+        "sceneWritten": true,
+        "tonalRamp": [
+          "oklch(15% 0.03 265)",
+          "oklch(26% 0.03 265)",
+          "oklch(37% 0.03 265)",
+          "oklch(48% 0.03 265)",
+          "oklch(59% 0.03 265)",
+          "oklch(70% 0.03 265)",
+          "oklch(82% 0.03 265)",
+          "oklch(95% 0.03 265)"
+        ]
+      },
+      "sky-ridge": {
+        "role": "tertiary",
+        "displayName": "Ridge Sky",
+        "canonical": "#1b2138",
+        "sceneWritten": true,
+        "tonalRamp": [
+          "oklch(15% 0.035 275)",
+          "oklch(26% 0.035 275)",
+          "oklch(37% 0.035 275)",
+          "oklch(48% 0.035 275)",
+          "oklch(59% 0.035 275)",
+          "oklch(70% 0.035 275)",
+          "oklch(82% 0.035 275)",
+          "oklch(95% 0.035 275)"
+        ]
+      },
+      "star": {
+        "role": "tertiary",
+        "displayName": "Starlight",
+        "canonical": "#dfe6ff",
+        "purpose": "Star fill in the scene; visible only below -3.5° of sun altitude.",
+        "tonalRamp": [
+          "oklch(15% 0.03 270)",
+          "oklch(26% 0.03 270)",
+          "oklch(37% 0.03 270)",
+          "oklch(48% 0.03 270)",
+          "oklch(59% 0.03 270)",
+          "oklch(70% 0.03 270)",
+          "oklch(82% 0.03 270)",
+          "oklch(95% 0.03 270)"
+        ]
+      },
+      "track-above": {
+        "role": "tertiary",
+        "displayName": "Track Above",
+        "canonical": "#e8d7c0",
+        "purpose": "The sun's rise-path stroke above the ridge, at 0.22 opacity.",
+        "tonalRamp": [
+          "oklch(15% 0.03 80)",
+          "oklch(26% 0.03 80)",
+          "oklch(37% 0.03 80)",
+          "oklch(48% 0.03 80)",
+          "oklch(59% 0.03 80)",
+          "oklch(70% 0.03 80)",
+          "oklch(82% 0.03 80)",
+          "oklch(95% 0.03 80)"
+        ]
+      },
+      "track-below": {
+        "role": "tertiary",
+        "displayName": "Track Below",
+        "canonical": "#cfd8e6",
+        "purpose": "The dashed below-ridge track, clipped to the terrain, 0.2 opacity.",
+        "tonalRamp": [
+          "oklch(15% 0.02 260)",
+          "oklch(26% 0.02 260)",
+          "oklch(37% 0.02 260)",
+          "oklch(48% 0.02 260)",
+          "oklch(59% 0.02 260)",
+          "oklch(70% 0.02 260)",
+          "oklch(82% 0.02 260)",
+          "oklch(95% 0.02 260)"
+        ]
+      },
+      "notch-mark": {
+        "role": "primary",
+        "displayName": "Bearing Mark",
+        "canonical": "#ffc78a",
+        "purpose": "The dashed vertical at the notch's bearing, 0.5 opacity — amber family, signal.",
+        "tonalRamp": [
+          "oklch(15% 0.10 70)",
+          "oklch(26% 0.10 70)",
+          "oklch(37% 0.10 70)",
+          "oklch(48% 0.10 70)",
+          "oklch(59% 0.10 70)",
+          "oklch(70% 0.10 70)",
+          "oklch(82% 0.10 70)",
+          "oklch(95% 0.10 70)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The one sentence in the sky. Fraunces at opsz 120 / SOFT 40, weight 300, capped at 15ch (13ch under 900px) and text-wrap: balance."
+      },
+      "headline": {
+        "displayName": "Masthead",
+        "purpose": "The site name, deliberately small — the morning is the loudest thing in the viewport, not the title."
+      },
+      "title": {
+        "displayName": "Numeral",
+        "purpose": "The alignment score numeral (opsz 60); the same face at opsz 40 for cell dates and per-morning scores."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Verdict headline and date/window line. Measure 72–110ch on desktop, 40ch under 900px."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Outlook lines, window detail, the validation banner. Colophon runs slightly smaller at 0.79rem."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Rail labels, jump-row label, mornings heading. The BEST/BACKUP flags are this label at 0.68rem / 0.12em in amber."
+      }
+    },
+    "shadows": [
+      {
+        "name": "thumb-glow",
+        "value": "0 1px 10px 2px color-mix(in oklab, var(--amber) 45%, transparent)",
+        "purpose": "The only shadow in the system, on the two rail thumbs. Not elevation — it is the sun's own glow, so the handles read as pieces of the light the page is about."
+      }
+    ],
+    "motion": [
+      {
+        "name": "entrance-light-comes-up",
+        "value": "2700ms, 1 − 2^(−9p) (exponential out), light rail −44 min → +2 min",
+        "purpose": "The one authored moment: on boot the light comes up, taking the sky, blooms, stars, rim light and rail readout with it. Skipped entirely under prefers-reduced-motion."
+      },
+      {
+        "name": "breathing-frame",
+        "value": "per-frame lerp, ease 0.28 (1 = instant under reduced motion)",
+        "purpose": "The azimuth span and centre chase their targets so the frame always holds both the notch and the sun — telephoto V on alignment mornings, wide when the sun rises far north."
+      },
+      {
+        "name": "reduced-motion-clamp",
+        "value": "transition-duration: 0.01ms !important; animation-duration: 0.01ms !important",
+        "purpose": "Global clamp under prefers-reduced-motion: reduce. The stylesheet declares no transitions of its own; all motion belongs to the scene."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "md",
+        "value": "900px",
+        "purpose": "Rails restack, verdict panel collapses to one column, mornings grid becomes a swipeable rail, ridge line moves from 53dvh to 58dvh."
+      },
+      {
+        "name": "scene-narrow",
+        "value": "760px",
+        "purpose": "Internal scene threshold: narrows the azimuth span the frame will hold (7°–38° instead of 15°–58°)."
+      }
+    ],
+    "skyKeyframes": {
+      "source": "src/lib/sky-palette.ts",
+      "indexedBy": "sun altitude above the true horizon, degrees",
+      "writes": [
+        "--s0",
+        "--s1",
+        "--s2",
+        "--s3",
+        "--s4",
+        "--land-bg",
+        "--bloom-a",
+        "--bloom-b",
+        "--bloom-core-op",
+        "--sun-x",
+        "--ridge-y",
+        "--star-op"
+      ],
+      "mixing": "linear-light interpolation between bracketing keyframes (mixHex, gamma 2.2)",
+      "sky": [
+        {
+          "altitude": -12,
+          "stops": [
+            "#04060e",
+            "#070c1a",
+            "#0c1428",
+            "#111a2e",
+            "#171e30"
+          ]
+        },
+        {
+          "altitude": -8,
+          "stops": [
+            "#050810",
+            "#0a1122",
+            "#111d38",
+            "#1a2942",
+            "#20263c"
+          ]
+        },
+        {
+          "altitude": -5.5,
+          "stops": [
+            "#070b18",
+            "#0d1730",
+            "#17284b",
+            "#27395a",
+            "#32354b"
+          ]
+        },
+        {
+          "altitude": -3.5,
+          "stops": [
+            "#090e1e",
+            "#101d3a",
+            "#1c3159",
+            "#31486a",
+            "#443f52"
+          ]
+        },
+        {
+          "altitude": -2,
+          "stops": [
+            "#0b1224",
+            "#142443",
+            "#233c67",
+            "#405270",
+            "#564956"
+          ]
+        },
+        {
+          "altitude": -0.9,
+          "stops": [
+            "#0e1729",
+            "#182b4c",
+            "#2b4471",
+            "#4d5f7c",
+            "#674f56"
+          ]
+        },
+        {
+          "altitude": -0.1,
+          "stops": [
+            "#101b2f",
+            "#1c3256",
+            "#334c79",
+            "#5c6c86",
+            "#775757"
+          ]
+        },
+        {
+          "altitude": 0.9,
+          "stops": [
+            "#132033",
+            "#22395e",
+            "#3c5683",
+            "#6f7c92",
+            "#8a675e"
+          ]
+        },
+        {
+          "altitude": 2.5,
+          "stops": [
+            "#17263c",
+            "#284167",
+            "#48628d",
+            "#8593a5",
+            "#a2806c"
+          ]
+        },
+        {
+          "altitude": 6,
+          "stops": [
+            "#1d2f48",
+            "#2f4c74",
+            "#56709b",
+            "#a3b0bd",
+            "#bfa088"
+          ]
+        }
+      ],
+      "bloom": [
+        {
+          "altitude": -12,
+          "wide": "#161a30",
+          "core": "#1d1c33",
+          "coreOpacity": 0
+        },
+        {
+          "altitude": -8,
+          "wide": "#22254a",
+          "core": "#2b2646",
+          "coreOpacity": 0
+        },
+        {
+          "altitude": -5.5,
+          "wide": "#382e57",
+          "core": "#4a3350",
+          "coreOpacity": 0
+        },
+        {
+          "altitude": -3.5,
+          "wide": "#583a54",
+          "core": "#7a4048",
+          "coreOpacity": 0.04
+        },
+        {
+          "altitude": -2,
+          "wide": "#7a4438",
+          "core": "#b25a3a",
+          "coreOpacity": 0.13
+        },
+        {
+          "altitude": -0.9,
+          "wide": "#96513c",
+          "core": "#d97a38",
+          "coreOpacity": 0.3
+        },
+        {
+          "altitude": -0.1,
+          "wide": "#a55c3e",
+          "core": "#f0913f",
+          "coreOpacity": 0.46
+        },
+        {
+          "altitude": 0.9,
+          "wide": "#b26a42",
+          "core": "#ffab52",
+          "coreOpacity": 0.62
+        },
+        {
+          "altitude": 2.5,
+          "wide": "#bc7a4c",
+          "core": "#ffc274",
+          "coreOpacity": 0.72
+        },
+        {
+          "altitude": 6,
+          "wide": "#c99a6c",
+          "core": "#ffdca4",
+          "coreOpacity": 0.8
+        }
+      ],
+      "terrain": {
+        "night": "#04070a",
+        "day": "#0a1113",
+        "mix": "smoothstep(-6, 1.5, altitude)"
+      }
+    },
+    "sceneMaterials": [
+      {
+        "name": "sun-disc",
+        "value": "radial-gradient(#fff3d8 0, #ffc06a 55%, #ff9a3c 100%)",
+        "purpose": "The sun's own disc, drawn as an SVG radial gradient."
+      },
+      {
+        "name": "rim-light",
+        "value": "linear-gradient(#ffd9a0 0% at 0 opacity, #ffe6bd at 0.5, #ffd9a0 at 1 opacity 0), 7px blur @ 0.6 + 1.4px sharp @ 0.5",
+        "purpose": "Two-pass ridge rim, re-anchored on the sun's x each frame so only the stretch of ridge the sun is behind lights up."
+      },
+      {
+        "name": "star-fill",
+        "value": "#dfe6ff",
+        "purpose": "The 260-star deterministic field; opacity fades out between −11° and −3.5° sun altitude."
+      },
+      {
+        "name": "notch-mark",
+        "value": "stroke #ffc78a at 0.5, dasharray 3 5",
+        "purpose": "The notch's bearing mark, dropped from the sky to the ridge. Dashed because it is inferred, not observed."
+      },
+      {
+        "name": "sun-track",
+        "value": "stroke #e8d7c0 at 0.22; #cfd8e6 at 0.2 dasharray 2 6 below the ridge",
+        "purpose": "The sun's rise path, turning to a dash where it passes behind the mountain."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Day Steppers",
+      "kind": "button",
+      "refersTo": "button-step",
+      "description": "The one button style in the system — day steppers, Today, and Best morning all share it. No filled primary exists; amber is reserved for signal.",
+      "html": "<div class=\"ds-jump\"><button class=\"ds-btn-step\" type=\"button\">− day</button><button class=\"ds-btn-step\" type=\"button\">+ day</button><button class=\"ds-btn-step\" type=\"button\">Today</button><button class=\"ds-btn-step\" type=\"button\">Best morning</button></div>",
+      "css": ".ds-jump { display: flex; flex-wrap: wrap; gap: 0.45rem; padding: 0.9rem; background: var(--land-bg, #070c0d); } .ds-btn-step { min-height: 44px; min-width: 44px; padding: 0 0.8rem; font-family: var(--font-body, \"Inter Variable\", Inter, ui-sans-serif, system-ui, sans-serif); font-size: 0.86rem; font-variant-numeric: tabular-nums; color: var(--ink, #f6ece0); background: color-mix(in oklab, var(--ink, #f6ece0) 6%, transparent); border: 1px solid var(--rule, color-mix(in oklab, #93a3a6 22%, transparent)); border-radius: 3px; cursor: pointer; } .ds-btn-step:hover { background: color-mix(in oklab, var(--ink, #f6ece0) 12%, transparent); } .ds-btn-step:focus-visible { outline: 2px solid var(--amber, #ffb45e); outline-offset: 3px; border-radius: 2px; }"
+    },
+    {
+      "name": "Date Picker",
+      "kind": "input",
+      "refersTo": "input-date",
+      "description": "The native date input, styled to match the buttons exactly. Its picker glyph is filtered amber so it belongs to the accent.",
+      "html": "<div class=\"ds-pick\"><label class=\"ds-pick-label\" for=\"ds-date\">Jump to</label><input class=\"ds-input-date\" id=\"ds-date\" type=\"date\" value=\"2026-09-23\"></div>",
+      "css": ".ds-pick { display: flex; align-items: center; gap: 0.45rem; padding: 0.9rem; background: var(--land-bg, #070c0d); color-scheme: dark; } .ds-pick-label { font-family: var(--font-body, \"Inter Variable\", Inter, sans-serif); font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-land, #93a3a6); } .ds-input-date { min-height: 44px; min-width: 44px; padding: 0 0.8rem; font-family: var(--font-body, \"Inter Variable\", Inter, sans-serif); font-size: 0.86rem; font-variant-numeric: tabular-nums; color: var(--ink, #f6ece0); background: color-mix(in oklab, var(--ink, #f6ece0) 6%, transparent); border: 1px solid var(--rule, color-mix(in oklab, #93a3a6 22%, transparent)); border-radius: 3px; } .ds-input-date:hover { background: color-mix(in oklab, var(--ink, #f6ece0) 12%, transparent); } .ds-input-date::-webkit-calendar-picker-indicator { filter: sepia(0.55) saturate(2.4) hue-rotate(-10deg); cursor: pointer; } .ds-input-date:focus-visible { outline: 2px solid var(--amber, #ffb45e); outline-offset: 3px; }"
+    },
+    {
+      "name": "Light Rail",
+      "kind": "custom",
+      "refersTo": "rail-track",
+      "description": "The flagship control: a native range input with a 1px track, a 15px amber thumb carrying the system's only shadow, and a tabular readout. The morning rail is the same row with window ticks drawn on the track.",
+      "html": "<div class=\"ds-rail\"><label class=\"ds-rail-label\" for=\"ds-light\">Light</label><div class=\"ds-rail-track\"><input class=\"ds-rail-input\" id=\"ds-light\" type=\"range\" min=\"-45\" max=\"15\" step=\"1\" value=\"2\" style=\"--p: 78.3%\"></div><output class=\"ds-rail-read\" for=\"ds-light\">7:04 AM · 2 min after</output></div>",
+      "css": ".ds-rail { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.7rem; padding: 0.9rem; background: var(--land-bg, #070c0d); font-family: var(--font-body, \"Inter Variable\", Inter, sans-serif); } .ds-rail-label { min-width: 4.6rem; font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-land, #93a3a6); } .ds-rail-track { position: relative; height: 44px; display: flex; align-items: center; } .ds-rail-read { min-width: 12ch; text-align: right; font-size: 0.8rem; font-variant-numeric: tabular-nums; color: var(--ink, #f6ece0); } .ds-rail-input { appearance: none; -webkit-appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; cursor: ew-resize; } .ds-rail-input::-webkit-slider-runnable-track { height: 1px; background: linear-gradient(to right, color-mix(in oklab, var(--amber, #ffb45e) 60%, transparent) var(--p, 0%), color-mix(in oklab, var(--ink-land, #93a3a6) 34%, transparent) var(--p, 0%)); } .ds-rail-input::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 15px; height: 15px; margin-top: -7px; border: none; border-radius: 50%; background: var(--amber, #ffb45e); box-shadow: 0 1px 10px 2px color-mix(in oklab, var(--amber, #ffb45e) 45%, transparent); } .ds-rail-input::-moz-range-track { height: 1px; background: color-mix(in oklab, var(--ink-land, #93a3a6) 34%, transparent); } .ds-rail-input::-moz-range-progress { height: 1px; background: color-mix(in oklab, var(--amber, #ffb45e) 60%, transparent); } .ds-rail-input::-moz-range-thumb { width: 15px; height: 15px; border: none; border-radius: 50%; background: var(--amber, #ffb45e); box-shadow: 0 1px 10px 2px color-mix(in oklab, var(--amber, #ffb45e) 45%, transparent); } .ds-rail-input:focus-visible { outline: 2px solid var(--amber, #ffb45e); outline-offset: -6px; border-radius: 6px; }"
+    },
+    {
+      "name": "Morning Cell",
+      "kind": "card",
+      "refersTo": "morning-cell",
+      "description": "One morning in the window's grid: flag, date, crossing phrase, alignment footer, meter, outlook. Picking it scrubs the sky to that morning. No radius, no border — the hairlines come from a 1px grid gap over the rule colour.",
+      "html": "<ol class=\"ds-mornings\"><li class=\"ds-morning\"><button class=\"ds-m-btn\" type=\"button\" aria-current=\"true\"><span class=\"ds-m-flag\">Best</span><span class=\"ds-m-date\">Tue, Sep 15</span><span class=\"ds-m-time\">sun in the notch at 6:54 AM</span><span class=\"ds-m-foot\"><span>alignment</span><b class=\"ds-m-foot-num\">93%</b></span><span class=\"ds-m-meter\" style=\"--score: 93\"><i></i></span><span class=\"ds-m-outlook\">88% · clear — go look</span></button></li><li class=\"ds-morning\"><button class=\"ds-m-btn\" type=\"button\"><span class=\"ds-m-flag\"></span><span class=\"ds-m-date\">Wed, Sep 16</span><span class=\"ds-m-time\">sun in the notch at 6:55 AM</span><span class=\"ds-m-foot\"><span>alignment</span><b class=\"ds-m-foot-num\">90%</b></span><span class=\"ds-m-meter\" style=\"--score: 90\"><i></i></span><span class=\"ds-m-outlook\">22% · likely clouded</span></button></li></ol>",
+      "css": ".ds-mornings { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: 1px; margin: 0; padding: 0; background: var(--rule, color-mix(in oklab, #93a3a6 22%, transparent)); border-block: 1px solid var(--rule, color-mix(in oklab, #93a3a6 22%, transparent)); font-family: var(--font-body, \"Inter Variable\", Inter, sans-serif); } .ds-morning { background: var(--land-bg, #070c0d); } .ds-m-btn { display: block; width: 100%; min-height: 74px; padding: 0.4rem 0.65rem 0.5rem; text-align: left; background: transparent; border: 0; border-radius: 0; color: var(--ink-land, #93a3a6); font: inherit; cursor: pointer; } .ds-m-btn:hover { background: color-mix(in oklab, var(--ink, #f6ece0) 7%, transparent); } .ds-m-btn[aria-current=\"true\"] { background: color-mix(in oklab, var(--amber, #ffb45e) 9%, transparent); } .ds-m-btn:focus-visible { outline: 2px solid var(--amber, #ffb45e); outline-offset: -3px; } .ds-m-flag { display: block; min-height: 1.15em; font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--amber, #ffb45e); } .ds-m-date { display: block; margin-top: 0.12rem; font-family: var(--font-display, \"Fraunces Variable\", Fraunces, Georgia, serif); font-variation-settings: \"SOFT\" 30, \"opsz\" 40; font-weight: 400; font-size: 1.14rem; color: var(--ink, #f6ece0); } .ds-m-time { display: block; font-size: 0.82rem; font-variant-numeric: tabular-nums; color: var(--ink-land, #93a3a6); } .ds-m-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-land, #93a3a6); } .ds-m-foot-num { font-family: var(--font-display, \"Fraunces Variable\", Fraunces, Georgia, serif); font-variation-settings: \"opsz\" 40; font-weight: 400; font-size: 0.95rem; letter-spacing: 0; color: var(--ink, #f6ece0); } .ds-m-meter { display: block; margin-top: 0.3rem; height: 2px; background: color-mix(in oklab, var(--amber, #ffb45e) 12%, transparent); } .ds-m-meter > i { display: block; height: 100%; width: calc(var(--score) * 1%); background: color-mix(in oklab, #ffcf8a calc(var(--score) * 1%), var(--amber-deep, #4a2f12)); } .ds-m-outlook { display: block; margin-top: 0.35rem; font-size: 0.72rem; color: var(--ink-land, #93a3a6); }"
+    },
+    {
+      "name": "Alignment Meter",
+      "kind": "custom",
+      "refersTo": "meter",
+      "description": "A 2px single-hue score bar. Lightness rises monotonically with the score, so it reads correctly without colour vision; always aria-hidden, because the number beside it carries the value.",
+      "html": "<div class=\"ds-score\"><span class=\"ds-score-row\"><b class=\"ds-score-num\">98<span class=\"ds-score-unit\">%</span></b><span class=\"ds-score-word\">alignment</span></span><span class=\"ds-meter\" style=\"--score: 98\" aria-hidden=\"true\"><i></i></span></div>",
+      "css": ".ds-score { padding: 0.9rem; background: var(--land-bg, #070c0d); font-family: var(--font-body, \"Inter Variable\", Inter, sans-serif); } .ds-score-row { display: flex; align-items: baseline; gap: 0.5rem; } .ds-score-num { font-family: var(--font-display, \"Fraunces Variable\", Fraunces, Georgia, serif); font-variation-settings: \"SOFT\" 30, \"opsz\" 60; font-weight: 400; font-size: 2.15rem; line-height: 1; color: var(--ink, #f6ece0); } .ds-score-unit { font-size: 0.55em; margin-inline-start: 0.06em; color: var(--ink-land, #93a3a6); } .ds-score-word { font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-land, #93a3a6); } .ds-meter { display: block; margin-top: 0.6rem; width: 10rem; height: 2px; background: color-mix(in oklab, var(--amber, #ffb45e) 12%, transparent); overflow: hidden; } .ds-meter > i { display: block; height: 100%; width: calc(var(--score) * 1%); border-radius: 0 2px 2px 0; background: color-mix(in oklab, #ffcf8a calc(var(--score) * 1%), var(--amber-deep, #4a2f12)); }"
+    },
+    {
+      "name": "Morning Flag",
+      "kind": "chip",
+      "refersTo": "morning-flag",
+      "description": "BEST and BACKUP. Not a filled chip — an amber uppercase label on a reserved 1.15em line, so unflagged cells keep the same rhythm.",
+      "html": "<div class=\"ds-flags\"><span class=\"ds-flag\">Best</span><span class=\"ds-flag\">Backup</span><span class=\"ds-flag ds-flag--empty\"></span></div>",
+      "css": ".ds-flags { display: flex; gap: 1.2rem; padding: 0.9rem; background: var(--land-bg, #070c0d); font-family: var(--font-body, \"Inter Variable\", Inter, sans-serif); } .ds-flag { display: block; min-height: 1.15em; font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--amber, #ffb45e); } .ds-flag--empty { min-width: 3rem; border-bottom: 1px dashed color-mix(in oklab, var(--ink-land, #93a3a6) 34%, transparent); }"
+    },
+    {
+      "name": "Placeholder Mark",
+      "kind": "chip",
+      "refersTo": "placeholder-mark",
+      "description": "The only highlight in the system. An uncomputed figure renders as this visible marker rather than a fabricated number — a product honesty commitment, not decoration.",
+      "html": "<p class=\"ds-climatology\"><span class=\"ds-climatology-label\">Climatology: </span><mark class=\"ds-placeholder\">Placeholder</mark> — the clear-morning share for this window is not yet computed.</p>",
+      "css": ".ds-climatology { margin: 0; padding: 0.9rem; background: var(--land-bg, #070c0d); font-family: var(--font-body, \"Inter Variable\", Inter, sans-serif); font-size: 0.84rem; line-height: 1.5; color: var(--ink-land, #93a3a6); } .ds-climatology-label { font-weight: 600; } .ds-placeholder { background: color-mix(in oklab, var(--amber, #ffb45e) 20%, transparent); color: color-mix(in oklab, var(--amber, #ffb45e) 80%, var(--ink, #f6ece0)); padding: 0 0.28em; border-radius: 2px; font-weight: 500; }"
+    },
+    {
+      "name": "Validation Banner",
+      "kind": "custom",
+      "refersTo": "validation-banner",
+      "description": "The unvalidated-geometry note, pinned under the masthead while the notch has not been eye-confirmed. As loud as anything outside the scene is allowed to get: a hairline amber rule and amber-shifted ink, no fill, no icon.",
+      "html": "<aside class=\"ds-banner\" role=\"note\" aria-label=\"Geometry validation notice\"><p class=\"ds-banner-copy\">Geometry not yet validated — the highlighted notch is the computed best guess and has not been confirmed against the real view east. <a class=\"ds-banner-link\" href=\"/candidates.html\">Review the notch candidates</a>.</p></aside>",
+      "css": ".ds-banner { padding: 0.9rem; background: var(--land-bg, #070c0d); } .ds-banner-copy { margin: 0; padding-top: 0.5rem; max-width: 64ch; border-top: 1px solid color-mix(in oklab, var(--amber, #ffb45e) 34%, transparent); font-family: var(--font-body, \"Inter Variable\", Inter, sans-serif); font-size: 0.84rem; line-height: 1.5; color: color-mix(in oklab, var(--amber, #ffb45e) 74%, var(--ink, #f6ece0)); } .ds-banner-link { color: inherit; text-decoration-color: color-mix(in oklab, var(--amber, #ffb45e) 45%, transparent); text-underline-offset: 0.22em; text-decoration-thickness: 1px; } .ds-banner-link:hover { text-decoration-color: var(--amber, #ffb45e); } .ds-banner-link:focus-visible { outline: 2px solid var(--amber, #ffb45e); outline-offset: 3px; border-radius: 2px; }"
+    },
+    {
+      "name": "Sky Headline",
+      "kind": "custom",
+      "refersTo": "display",
+      "description": "The verdict as one luminous sentence set into the sky. Fraunces at opsz 120 / SOFT 40, weight 300, capped at 15ch and balanced — the loudest thing on the page.",
+      "html": "<div class=\"ds-sky\"><header class=\"ds-masthead\"><h1 class=\"ds-masthead-title\">Sunrise Through the Notch</h1><p class=\"ds-place\">Goat Hill, Kirkland — the V in the Cascades, due east.</p></header><h2 class=\"ds-headline\">The sun comes up inside the notch at 7:02 AM.</h2></div>",
+      "css": ".ds-sky { padding: 1.4rem; background: linear-gradient(to bottom, #04060e 0, #101b2f 34%, #1c3256 62%, #334c79 86%, #5c6c86 100%); } .ds-masthead-title { margin: 0; font-family: var(--font-display, \"Fraunces Variable\", Fraunces, Georgia, serif); font-variation-settings: \"SOFT\" 30, \"opsz\" 24; font-weight: 500; font-size: 1.06rem; letter-spacing: 0.005em; color: var(--ink, #f6ece0); } .ds-place { margin: 0.15rem 0 0; font-family: var(--font-body, \"Inter Variable\", Inter, sans-serif); font-size: 0.86rem; line-height: 1.55; color: var(--ink-sky, #d6dcec); } .ds-headline { margin: 1.4rem 0 0; max-width: 15ch; font-family: var(--font-display, \"Fraunces Variable\", Fraunces, Georgia, serif); font-variation-settings: \"SOFT\" 40, \"opsz\" 120; font-weight: 300; font-size: clamp(2rem, 1.1rem + 3.1vw, 3.9rem); line-height: 1.06; letter-spacing: -0.022em; text-wrap: balance; color: var(--ink, #f6ece0); }"
+    },
+    {
+      "name": "Candidate Card",
+      "kind": "card",
+      "refersTo": "candidate-card",
+      "description": "The one bordered box in the system, on the owner-facing candidates page. Hairline border, amber border plus a 4% ink wash and an outlined badge when selected. Deliberately does not appear on the neighbour-facing page.",
+      "html": "<ul class=\"ds-candidates\"><li class=\"ds-candidate ds-candidate--selected\"><h2 class=\"ds-candidate-heading\">notch-091<span class=\"ds-candidate-badge\">Selected</span></h2><dl class=\"ds-candidate-meta\"><dt>Azimuth</dt><dd>91.4°</dd><dt>Depth</dt><dd>0.42°</dd></dl></li><li class=\"ds-candidate\"><h2 class=\"ds-candidate-heading\">notch-088</h2><dl class=\"ds-candidate-meta\"><dt>Azimuth</dt><dd>88.1°</dd><dt>Depth</dt><dd>0.19°</dd></dl></li></ul>",
+      "css": ".ds-candidates { margin: 0; padding: 0.9rem; list-style: none; display: grid; gap: 1rem; background: var(--land-bg, #070c0d); font-family: var(--font-body, \"Inter Variable\", Inter, sans-serif); color: var(--ink, #f6ece0); } .ds-candidate { padding: 0.75rem 1rem; border: 1px solid var(--rule, color-mix(in oklab, #93a3a6 22%, transparent)); } .ds-candidate--selected { border-color: color-mix(in oklab, var(--amber, #ffb45e) 55%, transparent); background: color-mix(in oklab, var(--ink, #f6ece0) 4%, transparent); } .ds-candidate-heading { margin: 0 0 0.5rem; font-family: var(--font-display, \"Fraunces Variable\", Fraunces, Georgia, serif); font-variation-settings: \"SOFT\" 30, \"opsz\" 40; font-weight: 400; font-size: 1.2rem; } .ds-candidate-badge { display: inline-block; margin-inline-start: 0.4rem; padding-inline: 0.5rem; font-family: var(--font-body, \"Inter Variable\", Inter, sans-serif); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; vertical-align: middle; color: var(--amber, #ffb45e); border: 1px solid color-mix(in oklab, var(--amber, #ffb45e) 55%, transparent); border-radius: 2px; } .ds-candidate-meta { margin: 0.75rem 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; font-size: 0.9rem; } .ds-candidate-meta dt { font-weight: 600; letter-spacing: 0.03em; color: var(--ink-land, #93a3a6); } .ds-candidate-meta dd { margin: 0; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "First Light",
+    "overview": "The page is not about the sunrise; the page *is* the sunrise. A full-bleed pre-dawn Cascade sky fills the viewport, the real eastern ridge is cut out of it as a dark silhouette from the site's own elevation data, and the verdict — one plain sentence, set large in Fraunces — sits in the sky above the ridge line. Everything below that ridge line is instrument: the alignment score, the two rails, the window's mornings, the colophon. The seam between them is the horizon itself, measured every frame so copy never crosses it.\n\nThe world is naturalistic rather than decorative. The sky's five gradient stops and the ground colour are not authored constants: `src/lib/sky-palette.ts` holds ten hand-mixed keyframes indexed by the sun's altitude above the true horizon, and the scene interpolates them and writes `--s0…--s4`, `--land-bg`, the two bloom colours and the star opacity onto the document element on every frame. Scrub the light rail and the whole page changes temperature with it. Warmth is the sun's alone — it arrives as blooms and rim light at the sun's azimuth, never as a band painted across the horizon and never as a warm page background. Against that moving ground, four inks stay fixed and are contract-tested for contrast against every state the palette can paint.\n\nDepth is refused everywhere except one place. No cards, no panels, no raised surfaces, no borders heavier than a hairline; regions are divided by 1px rules in a desaturated slate, and the mornings grid gets its cell separators from a 1px grid gap over a rule-coloured background. The single `box-shadow` in the system is the amber glow under the two rail thumbs, because those are the only objects the visitor is meant to grab. The anti-reference is explicit and load-bearing: this refuses the category default of a chart-in-a-card weather page.",
+    "keyCharacteristics": [
+      "The page is a scene, not a document: fixed sky, bloom, and ridge layers behind flowing content.",
+      "Sky and ground colours are painted per frame from an altitude-indexed palette; only the inks are fixed.",
+      "Amber is the only accent and always means signal: the sun, the notch mark, the selection, the controls.",
+      "Hairline rules and a 1px grid gap instead of cards; one shadow in the whole system.",
+      "Fraunces Variable on full axes for the display voice, Inter Variable for everything that has to be read fast.",
+      "Native controls, ≥44px, amber focus ring — the scrubber's accessibility is a product commitment, not a style choice."
+    ],
+    "rules": [
+      {
+        "name": "The Painted Sky Rule",
+        "body": "The sky stops, the bloom colours, the star opacity and `--land-bg` belong to `src/lib/sky-palette.ts` and are rewritten by the scene every frame. Never hard-code a sky colour in CSS, and never assume a fixed background behind anything that sits above the ridge line.",
+        "section": "colors"
+      },
+      {
+        "name": "The Contract-Tested Ink Rule",
+        "body": "`--ink`, `--ink-sky`, `--ink-land` and `--amber` are parsed straight out of the stylesheet by `tests/contrast-tokens.test.ts` and checked against every sky stop and every terrain state the palette can produce. A new colour that carries text or graphics joins that guard, or it does not ship. Axe cannot judge the JS-painted scene (axe-core #1819); this test is the only thing that can.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sun Owns the Warmth Rule",
+        "body": "Warmth belongs to the sun's azimuth — the two blooms, the rim light, the core. Never a warm band across the full horizon, never a warm surface, never a warm ink in the upper sky. Amber outside the scene is spent only on signal: the sun, the selection, the control the hand is on.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Axes Rule",
+        "body": "Every Fraunces declaration states `font-variation-settings` explicitly, and `opsz` tracks the rendered size: 120 for the sky headline, 60 for the score numeral, 40 for cell dates, 24 for the masthead. A Fraunces setting without an `opsz` is a bug, not a shortcut.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Display Voice Rule",
+        "body": "Fraunces appears on the display headline, the masthead, and numerals. Everything else — every control, every outlook line, every caption — is Inter. Do not reach for the serif to add emphasis.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Time Rule",
+        "body": "Anything that changes while the visitor scrubs — clock times, dates, percentages, rail readouts — sets `font-variant-numeric: tabular-nums`, so scrubbing never makes the layout twitch.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Shadow Rule",
+        "body": "The amber thumb glow is the entire shadow vocabulary. Anything else that wants depth gets a hairline rule, a background mix, or nothing.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Hairline, Not the Card Rule",
+        "body": "Group content with a 1px `--rule` line or a 1px grid gap over `--rule`. Do not introduce a card, a panel, a filled container, or a border heavier than 1px on the visitor-facing page. Hover feedback is a background `color-mix` shift (`--ink` at 7–12%), never a lift and never a shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The 44px Rule",
+        "body": "Every interactive control is at least 44px in both axes, including the rail hit areas. The automated a11y gate enforces it; no variant trades it away.",
+        "section": "components"
+      },
+      {
+        "name": "The Native Controls Rule",
+        "body": "The scrubber is built on native elements — range inputs, buttons, a native date input — and stays that way. This is a product accessibility commitment, not a style preference. Restyle them freely; never replace them with custom widgets.",
+        "section": "components"
+      },
+      {
+        "name": "The Amber Ring Rule",
+        "body": "Focus is always a 2px solid amber outline: 3px offset on buttons, inputs and links; inset 6px with a 6px radius on rail tracks. No other focus treatment exists, and browser surfaces are styled to match — amber selection at 34%, amber caret, a Land Ink scrollbar.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do let the scene own the sky: read `--s0…--s4`, `--land-bg`, `--bloom-*` and `--star-op`, and let `src/lib/sky-palette.ts` write them.",
+      "Do add any new text or graphic colour to `tests/contrast-tokens.test.ts` and check it against every sky stop and terrain state.",
+      "Do keep warmth at the sun's azimuth — blooms, rim, core — and keep copy that sits high in the sky on `--ink-sky`.",
+      "Do spend amber only on signal: the sun, the notch mark, the current selection, the control in hand.",
+      "Do separate regions with a 1px `--rule` line or a 1px grid gap over `--rule`.",
+      "Do state `opsz` (and `SOFT`, outside numerals) on every Fraunces declaration.",
+      "Do use `font-variant-numeric: tabular-nums` on anything that changes while scrubbing.",
+      "Do build controls on native elements, at 44px minimum, with the amber focus ring.",
+      "Do gate any new motion on `prefers-reduced-motion` the way the scene's entrance and frame ease are.",
+      "Do render an uncomputed figure as the visible placeholder mark rather than a number."
+    ],
+    "donts": [
+      "Don't hard-code a sky, bloom, or ground colour in CSS, or assume a fixed background behind copy above the ridge.",
+      "Don't paint warmth across the whole horizon, or give any surface a warm background.",
+      "Don't add a card, a panel, a filled container, or a border heavier than 1px to the visitor-facing page.",
+      "Don't add a second `box-shadow`; the amber thumb glow is the whole vocabulary.",
+      "Don't answer hover or selection with a lift, a scale, or a shadow — use a background `color-mix` shift.",
+      "Don't replace a native control with a custom widget, or drop a control below 44px.",
+      "Don't use Fraunces for emphasis inside body copy, or set it without `opsz`.",
+      "Don't introduce a radius above 3px on anything that is not a rail thumb.",
+      "Don't add a CSS transition to the interface chrome; motion belongs to the scene.",
+      "Don't let the mornings grid wrap to a second row on desktop — a wrapped orphan exposes the gap colour as a slab."
+    ]
+  }
+}

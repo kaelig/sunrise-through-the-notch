@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
  * U5 DOM tests (plan test scenarios 2–6, DOM side) via happy-dom: the date
- * scrubber, the rendered silhouette it drives, and the reduced-motion guard.
- * The silhouette assertions live here too — this file covers the whole
+ * scrubber, the rendered First Light scene it drives, and the reduced-motion
+ * guard. The scene assertions live here too — this file covers the whole
  * composed U5 interaction surface.
  */
 
@@ -11,13 +11,8 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { Almanac } from "./lib/almanac.ts";
 import type { ObserverLocation } from "./lib/astronomy.ts";
 import type { HorizonProfile } from "./lib/horizon.ts";
-import {
-  azimuthToX,
-  elevationToY,
-  type SilhouetteMapping,
-} from "./lib/silhouette-path.ts";
+import { createScene } from "./scene.ts";
 import { createScrubber, type Scrubber } from "./scrubber.ts";
-import { createSilhouette } from "./silhouette.ts";
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                            */
@@ -27,15 +22,6 @@ const fixtureProfile: HorizonProfile = {
   azimuthStart: 80,
   azimuthStep: 10,
   elevations: [2, 1, 2],
-};
-
-const fixtureMapping: SilhouetteMapping = {
-  width: 100,
-  height: 50,
-  azimuthMinDeg: 80,
-  azimuthMaxDeg: 100,
-  elevationMinDeg: 0,
-  elevationMaxDeg: 5,
 };
 
 const observer: ObserverLocation = {
@@ -81,13 +67,13 @@ function day(
   return { date, crossingUtc, crossingAzimuthDeg, score, windowId: null };
 }
 
-function makeSilhouette(matchMedia?: (query: string) => { matches: boolean }) {
-  return createSilhouette({
+function makeScene(matchMedia?: (query: string) => { matches: boolean }) {
+  return createScene({
     profile: fixtureProfile,
     almanac: fixtureAlmanac,
     observer,
-    mapping: fixtureMapping,
-    matchMedia,
+    matchMedia: matchMedia ?? (() => ({ matches: false })),
+    viewport: () => ({ width: 1000, height: 600 }),
   });
 }
 
@@ -195,75 +181,99 @@ describe("scrubber", () => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Silhouette (scenarios 2, 3, 5, 6)                                   */
+/* Scene (scenarios 2, 3, 5, 6)                                        */
 /* ------------------------------------------------------------------ */
 
-describe("silhouette", () => {
-  it("renders terrain, notch highlight, sun track, and crossing marker", () => {
-    const view = makeSilhouette();
+describe("scene", () => {
+  it("renders terrain, sun disc, track, and the notch's bearing mark", () => {
+    const view = makeScene();
     view.setDate("2026-03-17");
-    const svg = view.element.querySelector("svg")!;
-    expect(svg.getAttribute("viewBox")).toBe("0 0 100 50");
-    expect(svg.querySelector("path.terrain")?.getAttribute("d")).toMatch(/^M .* Z$/);
-    expect(svg.querySelector("path.notch-highlight")?.getAttribute("d")).toMatch(/^M /);
-    expect(svg.querySelector("g.crossing-marker")).toBeTruthy();
+    view.draw();
+    expect(view.svg.getAttribute("viewBox")).toBe("0 0 1000 600");
+    expect(view.svg.querySelector("path.terrain")?.getAttribute("d")).toMatch(
+      /^M.*Z$/,
+    );
+    expect(view.svg.querySelector("circle.sun-disc")?.getAttribute("cx")).toBeTruthy();
+    expect(view.svg.querySelector("line.notch-mark")?.getAttribute("x1")).toBeTruthy();
   });
 
   it("styles the below-ridge portion of the track distinctly (scenario 2)", () => {
-    const view = makeSilhouette();
+    const view = makeScene();
     view.setDate("2026-03-17");
-    const below = view.element.querySelector("path.sun-track--below-ridge")!;
-    const above = view.element.querySelector("path.sun-track")!;
-    expect(below.getAttribute("d")).toMatch(/^M /);
-    expect(above.getAttribute("d")).toMatch(/^M /);
+    view.draw();
+    const below = view.svg.querySelector("path.sun-track--below-ridge")!;
+    const above = view.svg.querySelector("path.sun-track")!;
+    expect(below.getAttribute("d")).toMatch(/^M/);
+    expect(above.getAttribute("d")).toMatch(/^M/);
     expect(above.classList.contains("sun-track--below-ridge")).toBe(false);
+    // The below-ridge copy is clipped to the terrain: "behind the mountain".
+    expect(below.getAttribute("clip-path")).toBeTruthy();
   });
 
-  it("places the marker at the ALMANAC's azimuth and time, not client astronomy (scenario 3)", () => {
-    const view = makeSilhouette();
+  it("anchors the sun at the ALMANAC's azimuth and time, not client astronomy (scenario 3)", () => {
+    const view = makeScene();
     view.setDate("2026-03-17");
-    const marker = view.element.querySelector("g.crossing-marker")!;
-    // Fixture azimuth 91.0 -> x 55; ridge at 91.0 interpolates to 1.1 deg -> y 39.
-    const x = azimuthToX(fixtureMapping, 91);
-    const y = elevationToY(fixtureMapping, 1.1);
-    expect(x).toBe(55);
-    expect(y).toBe(39);
-    expect(marker.getAttribute("transform")).toBe(`translate(${x} ${y})`);
-    // 2026-03-17T14:07Z is 7:07 AM PDT.
-    expect(view.element.querySelector("figcaption")?.textContent).toContain("7:07");
+    view.setLightT(0); // first light: the published crossing moment
+    view.draw();
+    // Fixture crossing azimuth is 91.0; reconstruct the linear mapping from
+    // the reported view and assert the disc sits exactly there.
+    const { spanDeg, centerAz } = view.getView();
+    const pxPerAz = 1000 / spanDeg;
+    const expectedX = (91 - (centerAz - spanDeg / 2)) * pxPerAz;
+    const cx = Number(view.svg.querySelector("circle.sun-disc")!.getAttribute("cx"));
+    expect(Math.abs(cx - expectedX)).toBeLessThan(1);
+    // 2026-03-17T14:07Z is 7:07 AM PDT — the published time, verbatim.
+    expect(view.svg.getAttribute("aria-label")).toContain("7:07");
   });
 
-  it("hides the marker when the almanac has no crossing for the day", () => {
-    const view = makeSilhouette();
+  it("hides the sun and its track when the almanac has no crossing for the day", () => {
+    const view = makeScene();
     view.setDate("2026-03-18");
-    const marker = view.element.querySelector("g.crossing-marker")!;
-    expect(marker.getAttribute("hidden")).not.toBeNull();
+    view.draw();
+    expect(view.svg.querySelector("circle.sun-disc")!.getAttribute("hidden")).not.toBeNull();
+    expect(view.svg.querySelector("path.sun-track")!.getAttribute("hidden")).not.toBeNull();
+    expect(view.hasCrossing()).toBe(false);
+    expect(view.svg.getAttribute("aria-label")).toContain("no ridge crossing");
   });
 
-  it("updates the track when the date changes (scenario 5)", () => {
-    const view = makeSilhouette();
+  it("moves the sun when the date changes (scenario 5)", () => {
+    const view = makeScene();
     view.setDate("2026-03-15");
-    const d1 = view.element.querySelector("path.sun-track")!.getAttribute("d");
+    view.draw();
+    const cx1 = view.svg.querySelector("circle.sun-disc")!.getAttribute("cx");
     view.setDate("2026-03-20");
-    const d2 = view.element.querySelector("path.sun-track")!.getAttribute("d");
-    expect(d1).toBeTruthy();
-    expect(d2).toBeTruthy();
-    expect(d2).not.toBe(d1);
+    view.draw();
+    const cx2 = view.svg.querySelector("circle.sun-disc")!.getAttribute("cx");
+    expect(cx1).toBeTruthy();
+    expect(cx2).toBeTruthy();
+    expect(cx2).not.toBe(cx1);
   });
 
-  it("disables the track transition under prefers-reduced-motion (scenario 6)", () => {
+  it("writes the sky's custom properties as the light moves", () => {
+    const view = makeScene();
+    view.setDate("2026-03-17");
+    view.setLightT(-40);
+    view.draw();
+    const nightSky = document.documentElement.style.getPropertyValue("--s0");
+    const nightStars = document.documentElement.style.getPropertyValue("--star-op");
+    view.setLightT(10);
+    view.draw();
+    const daySky = document.documentElement.style.getPropertyValue("--s0");
+    const dayStars = document.documentElement.style.getPropertyValue("--star-op");
+    expect(nightSky).toBeTruthy();
+    expect(daySky).not.toBe(nightSky);
+    expect(Number(dayStars)).toBeLessThan(Number(nightStars));
+  });
+
+  it("reports reduced motion from the media query (scenario 6)", () => {
     const queries: string[] = [];
     const matchMedia = vi.fn((query: string) => {
       queries.push(query);
       return { matches: true };
     });
-    const view = makeSilhouette(matchMedia);
+    const view = makeScene(matchMedia);
     expect(queries).toContain("(prefers-reduced-motion: reduce)");
-    expect(view.element.classList.contains("silhouette--reduced-motion")).toBe(true);
-  });
-
-  it("keeps transitions when motion is not reduced", () => {
-    const view = makeSilhouette(() => ({ matches: false }));
-    expect(view.element.classList.contains("silhouette--reduced-motion")).toBe(false);
+    expect(view.reducedMotion).toBe(true);
+    expect(makeScene(() => ({ matches: false })).reducedMotion).toBe(false);
   });
 });

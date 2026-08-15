@@ -1,14 +1,16 @@
 /**
- * Client entry: mounts the silhouette scene and the date scrubber into #app
- * (R2). The horizon profile, the almanac, and the notch selection are all
- * static JSON bundled at build time (KTD4); `scripts/build-almanac.ts` must
- * have run before this bundle builds.
+ * Client entry: mounts the First Light scene, the morning/light rails, and the
+ * verdict panel into #app (R2, R6). The horizon profile, the almanac, and the
+ * notch selection are all static JSON bundled at build time (KTD4);
+ * `scripts/build-almanac.ts` must have run before this bundle builds.
  *
- * Mount seam: everything U5 owns renders inside `[data-slot="silhouette"]`;
- * the empty `[data-slot="verdict"]` section is reserved for the U7 verdict
- * panel, which R6 places as the first line of copy under the silhouette.
+ * Composition: the scene's fixed layers (sky, blooms, the ridge SVG) render
+ * behind everything; the page content flows over them, with the land block
+ * padded down so the instrument starts exactly at the drawn ridge line.
  */
 
+import "@fontsource-variable/fraunces/full.css";
+import "@fontsource-variable/inter/index.css";
 import "./styles.css";
 
 import climatologyJson from "../config/climatology.json";
@@ -18,13 +20,14 @@ import viewpointJson from "../config/viewpoint.json";
 import almanacJson from "../data/almanac.json";
 import candidatesJson from "../data/candidates.json";
 import horizonJson from "../data/horizon.json";
-import { zonedDateString, type Almanac } from "./lib/almanac.ts";
+import { upcomingWindow, zonedDateString, type Almanac } from "./lib/almanac.ts";
 import type { ObserverLocation } from "./lib/astronomy.ts";
 import type { HorizonProfile, NotchCandidate } from "./lib/horizon.ts";
 import { createValidationBanner } from "./banner.ts";
+import { createLightRail } from "./light-rail.ts";
 import { parseNotchConfig, resolveNotch } from "./lib/notch-config.ts";
+import { createScene, REST_LIGHT_T } from "./scene.ts";
 import { createScrubber } from "./scrubber.ts";
-import { createSilhouette } from "./silhouette.ts";
 import { createVerdictPanel } from "./verdict-panel.ts";
 
 const profile = horizonJson as HorizonProfile;
@@ -49,55 +52,164 @@ if (notch.candidateId !== almanac.notch.candidateId) {
 }
 
 /** Today on the LA calendar, clamped into the almanac span. */
-function defaultDate(): string {
+function todayDate(): string {
   const today = zonedDateString(new Date(), almanac.timeZone);
   if (today < almanac.startDate) return almanac.startDate;
   if (today > almanac.endDate) return almanac.endDate;
   return today;
 }
 
+/** The page opens on the peak of the current-or-next window (R7). */
+function initialDate(): string {
+  return upcomingWindow(almanac, todayDate())?.peakDate ?? todayDate();
+}
+
 export function mountApp(root: HTMLElement): void {
+  /* --- masthead ----------------------------------------------------- */
   const header = document.createElement("header");
+  header.className = "masthead";
   const heading = document.createElement("h1");
   heading.textContent = "Sunrise Through the Notch";
   const tagline = document.createElement("p");
-  tagline.textContent =
-    "Goat Hill, Kirkland — watching the V in the Cascades due east.";
+  tagline.className = "place";
+  tagline.textContent = "Goat Hill, Kirkland — the V in the Cascades, due east.";
   header.append(heading, tagline);
 
-  const silhouette = createSilhouette({ profile, almanac, observer });
+  // U11 (KTD13): while validated is false, an unvalidated-geometry banner
+  // leads the masthead; createValidationBanner returns null once validated.
+  const banner = createValidationBanner(notch);
+  if (banner) header.append(banner);
+
+  /* --- the verdict, set into the sky -------------------------------- */
+  const verdictSection = document.createElement("section");
+  verdictSection.className = "verdict";
+  const sceneHeadline = document.createElement("h2");
+  sceneHeadline.className = "scene-headline";
+  sceneHeadline.id = "scene-headline";
+  sceneHeadline.textContent = "Reading the morning…";
+  verdictSection.setAttribute("aria-labelledby", "scene-headline");
+  verdictSection.append(sceneHeadline);
+
+  /* --- the land: everything below the ridge line --------------------- */
+  const land = document.createElement("div");
+  land.className = "land";
+
+  const particulars = document.createElement("div");
+  particulars.className = "particulars";
+  const score = document.createElement("p");
+  score.className = "p-score";
+  const scoreRow = document.createElement("span");
+  scoreRow.className = "p-score-row";
+  const scoreNumWrap = document.createElement("b");
+  scoreNumWrap.className = "p-score-num";
+  const scoreNum = document.createElement("span");
+  scoreNum.className = "p-score-value";
+  scoreNum.textContent = "—";
+  const scoreUnit = document.createElement("span");
+  scoreUnit.className = "p-score-unit";
+  scoreUnit.textContent = "%";
+  scoreNumWrap.append(scoreNum, scoreUnit);
+  const scoreWord = document.createElement("span");
+  scoreWord.className = "p-score-word";
+  scoreWord.textContent = "alignment";
+  scoreRow.append(scoreNumWrap, scoreWord);
+  const meter = document.createElement("span");
+  meter.className = "meter";
+  meter.setAttribute("aria-hidden", "true");
+  meter.append(document.createElement("i"));
+  score.append(scoreRow, meter);
+  const copyBlock = document.createElement("div");
+  copyBlock.className = "p-copy";
+  const when = document.createElement("p");
+  when.className = "verdict-when";
+  const outlook = document.createElement("div");
+  outlook.className = "p-outlook";
+  copyBlock.append(when, outlook);
+  particulars.append(score, copyBlock);
+
+  /* --- scene + panel + rails, wired together ------------------------- */
+  const panel = createVerdictPanel({
+    almanac,
+    siteHost: siteJson.host,
+    climatology: climatologyJson,
+    sceneTargets: { headline: sceneHeadline, scoreNum, meter, when, outlook },
+    onPickDate: (date) => {
+      scrubber.setDate(date);
+      applyDate(date);
+    },
+  });
+
+  const scene = createScene({
+    profile,
+    almanac,
+    observer,
+    scaleNote: (text) => panel.setScaleNote(text),
+  });
+
+  const lightRail = createLightRail({
+    onChange: (t) => scene.setLightT(t),
+  });
+
+  const applyDate = (date: string): void => {
+    scene.setDate(date);
+    panel.setDate(date);
+    const day = almanac.days.find((d) => d.date === date);
+    lightRail.setContext({
+      crossingUtc: day?.crossingUtc ?? null,
+      timeZone: almanac.timeZone,
+    });
+  };
+
   const scrubber = createScrubber({
     startDate: almanac.startDate,
     endDate: almanac.endDate,
-    initialDate: defaultDate(),
-    onDateChange: (date) => silhouette.setDate(date),
+    initialDate: initialDate(),
+    windows: almanac.windows,
+    todayDate: todayDate(),
+    // "Best morning" means the VERDICT's recommendation (weather included)
+    // once it has arrived; the window's astronomical peak until then.
+    resolveBestDate: (current) =>
+      panel.getRecommendedDate() ??
+      upcomingWindow(almanac, current)?.peakDate ??
+      current,
+    extraRail: lightRail.element,
+    onDateChange: (date) => applyDate(date),
   });
-  silhouette.setDate(scrubber.getDate());
 
-  const scene = document.createElement("section");
-  scene.dataset["slot"] = "silhouette";
-  scene.append(silhouette.element, scrubber.element);
+  // The page opens on the window's PEAK morning — the iconic frame, sun in
+  // the V (THESIS). The Go-look verdict line directly below carries the
+  // weather-aware recommendation, and the Best-morning jump scrubs the sky
+  // to it. Opening on an off-peak recommendation would draw a sun away from
+  // the notch under a sentence that cannot explain the offset.
 
-  // The U7 verdict panel (R6: first copy adjacent to the scene).
-  const verdictSlot = document.createElement("section");
-  verdictSlot.dataset["slot"] = "verdict";
-  verdictSlot.append(
-    createVerdictPanel({
-      almanac,
-      siteHost: siteJson.host,
-      climatology: climatologyJson,
-    }).element,
-  );
+  land.append(particulars, scrubber.element, panel.element);
 
-  // U11 (KTD13): while validated is false, an unvalidated-geometry banner
-  // leads the page; createValidationBanner returns null once validated.
-  const banner = createValidationBanner(notch);
-  root.replaceChildren(
-    ...(banner ? [banner] : []),
-    header,
-    scene,
-    verdictSlot,
-  );
+  const page = document.createElement("div");
+  page.className = "page";
+  page.append(header, verdictSection, land);
+
+  root.replaceChildren(...scene.layers, page);
+
+  /* --- first render --------------------------------------------------- */
+  applyDate(scrubber.getDate());
+  lightRail.reflect(REST_LIGHT_T);
+
+  const remeasure = (): void => {
+    scene.measure(land);
+    scene.draw();
+  };
+  remeasure();
+  window.addEventListener("resize", remeasure);
+  // The ridge line is pinned to the top of the instrument, so anything that
+  // moves the instrument — a resize, or the display face finally arriving —
+  // has to move the horizon with it.
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(remeasure).observe(document.body);
+  }
+  document.fonts?.ready.then(remeasure).catch(() => undefined);
+
+  // The one authored moment: the light comes up.
+  scene.boot(() => lightRail.reflect(scene.getLightT()));
 }
 
 const app = document.querySelector<HTMLElement>("#app");

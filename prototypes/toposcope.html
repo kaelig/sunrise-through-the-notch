@@ -1,0 +1,2526 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Toposcope — Sunrise Through the Notch (design prototype)</title>
+    <!--
+      DESIGN PROTOTYPE C — "The Toposcope".
+      Self-contained on purpose: no build step, no imports from src/.
+      Fonts come from Google Fonts here for prototype speed; production
+      self-hosts Archivo + IBM Plex Mono as woff2 with font-display: swap.
+
+      Every number on this plate is real. The ridge profile is the committed
+      data/horizon.json (downsampled 0.05° -> 0.1°). The crossing times,
+      bearings, alignment scores and window dates are the committed
+      data/almanac.json, 2026-08-14 through 2027-12-31. The sun-path arc is
+      computed live in this file from a low-precision solar position model
+      plus Meeus refraction; it reproduces the shipped pipeline's crossings to
+      better than 0.01° of azimuth. Nothing here is invented except where the
+      plate says so out loud (sky outlook, climatology).
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* ------------------------------------------------------------------ */
+      /* Material tokens: engraved bronze on a slate mounting block.         */
+      /* ------------------------------------------------------------------ */
+      :root {
+        --slate: #798386;
+        --slate-lo: #596265;
+        --slate-hi: #9ba4a6;
+        --on-slate: #141a1c;
+
+        --plate: #d8c28c;
+        --plate-hi: #f2e2b6;
+        --plate-lo: #ab9257;
+        --plate-edge: #6d5b33;
+
+        --recess: #c9b079;
+        --recess-lo: #ae9765;
+        --recess-hi: #d6bf8b;
+
+        --ink: #2e2510; /* 8.65:1 on plate */
+        --ink-2: #4d3f1e; /* 5.87:1 on plate */
+        --ink-3: #4b3d1e; /* 6.05:1 on plate, 5.02:1 in a milled recess */
+        --hair: rgba(46, 37, 16, 0.34);
+
+        --verm: #8d2a0e; /* graphic accent: rules, index marks, the track */
+        --verm-text: #7a2409; /* the same oxide, deep enough to set as type */
+        --sun: #a63a08;
+        --sun-hi: #e5893a;
+
+        --verd: #93b8ab;
+        --verd-lo: #5f8a7c;
+        --verd-ink: #16332b;
+
+        --engrave: 0 1px 0 rgba(255, 250, 228, 0.55);
+        --engrave-soft: 0 1px 0 rgba(255, 250, 228, 0.38);
+        --step: clamp(0.75rem, 0.55rem + 1vw, 1.15rem);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+        scrollbar-color: var(--plate-lo) var(--slate-lo);
+      }
+
+      body {
+        margin: 0;
+        min-height: 100%;
+        padding: clamp(0.75rem, 0.3rem + 2vw, 3rem) clamp(0.5rem, 0.1rem + 2vw, 2rem);
+        font-family: "Archivo", system-ui, sans-serif;
+        font-size: 16px;
+        line-height: 1.55;
+        color: var(--ink);
+        background-color: var(--slate);
+        background-image:
+          radial-gradient(
+            120% 80% at 22% -10%,
+            rgba(255, 255, 255, 0.32),
+            rgba(255, 255, 255, 0) 62%
+          ),
+          radial-gradient(
+            90% 70% at 88% 108%,
+            rgba(18, 24, 26, 0.4),
+            rgba(18, 24, 26, 0) 60%
+          ),
+          url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+        background-blend-mode: normal, normal, overlay;
+      }
+
+      ::selection {
+        background: var(--sun-hi);
+        color: #241a06;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--verm);
+        outline-offset: 3px;
+        border-radius: 2px;
+      }
+
+      ::-webkit-scrollbar {
+        width: 12px;
+        height: 12px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--slate-lo);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: linear-gradient(180deg, var(--plate-hi), var(--plate-lo));
+        border: 2px solid var(--slate-lo);
+        border-radius: 6px;
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* The plate                                                           */
+      /* ------------------------------------------------------------------ */
+      .plate {
+        position: relative;
+        max-width: 74rem;
+        margin: 0 auto;
+        padding: clamp(1.35rem, 0.7rem + 3vw, 2.75rem)
+          clamp(1rem, 0.4rem + 3vw, 2.5rem) clamp(1.1rem, 0.6rem + 2vw, 2rem);
+        border-radius: 12px;
+        background-image:
+          linear-gradient(
+            118deg,
+            rgba(255, 255, 255, 0.26) 0%,
+            rgba(255, 255, 255, 0) 24%,
+            rgba(58, 42, 10, 0.06) 52%,
+            rgba(255, 255, 255, 0.18) 74%,
+            rgba(58, 42, 10, 0.07) 100%
+          ),
+          repeating-linear-gradient(
+            118deg,
+            rgba(255, 252, 236, 0.07) 0 1px,
+            rgba(58, 42, 10, 0.035) 1px 2px,
+            rgba(0, 0, 0, 0) 2px 4px
+          ),
+          linear-gradient(180deg, #e4d09d 0%, var(--plate) 44%, #c9b179 100%);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 252, 235, 0.8),
+          inset 0 -2px 0 rgba(60, 44, 12, 0.4),
+          inset 2px 0 0 rgba(255, 252, 235, 0.32),
+          inset -2px 0 0 rgba(60, 44, 12, 0.26),
+          0 2px 3px rgba(20, 26, 28, 0.4),
+          0 26px 52px -20px rgba(20, 26, 28, 0.7);
+      }
+
+      /* Four machined bolts, as the plaque is actually fixed to the block. */
+      .bolt {
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background:
+          linear-gradient(160deg, #f2e4bd 0%, #b59c62 48%, #7d6a3d 100%);
+        box-shadow:
+          inset 0 1px 1px rgba(255, 253, 240, 0.85),
+          inset 0 -1px 2px rgba(45, 33, 8, 0.7),
+          0 1px 2px rgba(30, 22, 6, 0.5);
+      }
+      .bolt::after {
+        content: "";
+        position: absolute;
+        inset: 4px 2px;
+        border-radius: 1px;
+        background: linear-gradient(
+          180deg,
+          rgba(48, 35, 10, 0.72) 0 45%,
+          rgba(255, 250, 225, 0.6) 45% 100%
+        );
+        transform: rotate(var(--slot, 22deg));
+      }
+      .bolt--tl {
+        top: 11px;
+        left: 11px;
+        --slot: 18deg;
+      }
+      .bolt--tr {
+        top: 11px;
+        right: 11px;
+        --slot: -34deg;
+      }
+      .bolt--bl {
+        bottom: 11px;
+        left: 11px;
+        --slot: 62deg;
+      }
+      .bolt--br {
+        bottom: 11px;
+        right: 11px;
+        --slot: -8deg;
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* Engraved lettering                                                  */
+      /* ------------------------------------------------------------------ */
+      .eng {
+        text-shadow: var(--engrave);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.5rem, 0.62rem + 4.4vw, 3.65rem);
+        font-stretch: 118%;
+        font-weight: 800;
+        line-height: 0.95;
+        letter-spacing: 0.012em;
+        text-transform: uppercase;
+        text-wrap: balance;
+        color: var(--ink);
+        text-shadow:
+          0 1px 0 rgba(255, 250, 228, 0.62),
+          0 -1px 0 rgba(58, 42, 10, 0.28);
+      }
+
+      .station {
+        margin: 0.7rem 0 0;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: clamp(0.62rem, 0.5rem + 0.5vw, 0.82rem);
+        font-weight: 500;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+        text-shadow: var(--engrave-soft);
+      }
+      .station span {
+        white-space: nowrap;
+      }
+      .station b {
+        font-weight: 500;
+        color: var(--ink-3);
+      }
+
+      .rule {
+        height: 2px;
+        margin: 1rem 0 0;
+        border: 0;
+        background: linear-gradient(
+          180deg,
+          rgba(58, 42, 10, 0.45) 0 1px,
+          rgba(255, 250, 228, 0.6) 1px 2px
+        );
+      }
+
+      /* Riveted calibration tag ------------------------------------------ */
+      .tag {
+        position: relative;
+        display: block;
+        width: fit-content;
+        max-width: 34rem;
+        margin: 1.25rem 0 0;
+        padding: 0.6rem 1rem 0.65rem 2rem;
+        transform: rotate(-0.7deg);
+        border-radius: 3px;
+        background-image:
+          repeating-linear-gradient(
+            96deg,
+            rgba(255, 255, 255, 0.09) 0 1px,
+            rgba(0, 40, 30, 0.05) 1px 3px
+          ),
+          linear-gradient(170deg, #a8c8bc 0%, var(--verd) 55%, #7fa89a 100%);
+        box-shadow:
+          inset 0 1px 0 rgba(240, 255, 250, 0.75),
+          inset 0 -1px 0 rgba(10, 40, 32, 0.45),
+          0 1px 2px rgba(16, 30, 26, 0.4),
+          0 10px 22px -12px rgba(16, 30, 26, 0.75);
+      }
+      .tag::before,
+      .tag::after {
+        content: "";
+        position: absolute;
+        left: 0.72rem;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: linear-gradient(160deg, #dcefe7, #4f776a);
+        box-shadow: inset 0 -1px 1px rgba(8, 30, 24, 0.7);
+      }
+      .tag::before {
+        top: 0.5rem;
+      }
+      .tag::after {
+        bottom: 0.5rem;
+      }
+      .tag__head {
+        display: block;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.19em;
+        text-transform: uppercase;
+        color: var(--verd-ink);
+        text-shadow: 0 1px 0 rgba(233, 250, 244, 0.55);
+      }
+      .tag__body {
+        display: block;
+        margin-top: 0.2rem;
+        max-width: 30rem;
+        font-size: 0.82rem;
+        line-height: 1.45;
+        color: var(--verd-ink);
+        text-shadow: 0 1px 0 rgba(233, 250, 244, 0.4);
+      }
+      .tag a {
+        color: var(--verd-ink);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 3px;
+      }
+      .tag a:hover {
+        text-decoration-thickness: 2px;
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* Section headings, engraved legends                                  */
+      /* ------------------------------------------------------------------ */
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.35rem 0.9rem;
+        margin: clamp(1.6rem, 1rem + 2vw, 2.6rem) 0 0.55rem;
+      }
+      .legend h2 {
+        margin: 0;
+        font-size: clamp(0.78rem, 0.68rem + 0.4vw, 0.95rem);
+        font-stretch: 112%;
+        font-weight: 700;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--ink);
+        text-shadow: var(--engrave);
+      }
+      .legend p {
+        margin: 0;
+        flex: 1 1 14rem;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.68rem;
+        font-weight: 500;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+        text-shadow: var(--engrave-soft);
+      }
+
+      /* Verdict — the plate's own sentence -------------------------------- */
+      .verdict {
+        margin: 1.6rem 0 0;
+        font-size: clamp(1.05rem, 0.86rem + 0.95vw, 1.65rem);
+        font-stretch: 104%;
+        font-weight: 600;
+        line-height: 1.25;
+        letter-spacing: -0.012em;
+        max-width: 34ch;
+        text-wrap: balance;
+        color: var(--ink);
+        text-shadow: var(--engrave);
+      }
+      .verdict em {
+        font-style: normal;
+        color: var(--verm-text);
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* Milled recesses that hold the two sighting fields                   */
+      /* ------------------------------------------------------------------ */
+      .field {
+        position: relative;
+        margin: 0;
+        padding: 0;
+        border-radius: 6px;
+        overflow: hidden;
+        background: linear-gradient(
+          178deg,
+          var(--recess-lo) 0%,
+          var(--recess) 26%,
+          var(--recess-hi) 100%
+        );
+        box-shadow:
+          inset 0 3px 5px rgba(52, 38, 10, 0.42),
+          inset 0 -1px 0 rgba(255, 250, 228, 0.55),
+          inset 3px 0 5px -3px rgba(52, 38, 10, 0.4),
+          inset -3px 0 5px -3px rgba(52, 38, 10, 0.28);
+      }
+      /* Cover-glass sheen — one band, not a glass motif. */
+      .field::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(
+          104deg,
+          rgba(255, 255, 255, 0.16) 0 14%,
+          rgba(255, 255, 255, 0.03) 27%,
+          rgba(255, 255, 255, 0) 42%
+        );
+      }
+      /* The elevation scale belongs to the frame, so it stays put while the
+         drawing pans underneath it. */
+      .field__axis {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 54px;
+        z-index: 2;
+        pointer-events: none;
+        background: linear-gradient(
+          90deg,
+          var(--recess) 0 66%,
+          rgba(201, 176, 121, 0) 100%
+        );
+      }
+      .field__axis span {
+        position: absolute;
+        right: 11px;
+        transform: translateY(-50%);
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.68rem;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink-2);
+        text-shadow: var(--engrave-soft);
+      }
+      .field__axis span::after {
+        content: "";
+        position: absolute;
+        right: -11px;
+        top: 50%;
+        width: 8px;
+        height: 2px;
+        background: var(--ink);
+      }
+      .field__axis b {
+        position: absolute;
+        top: 6px;
+        right: 8px;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.56rem;
+        font-weight: 500;
+        letter-spacing: 0.12em;
+        color: var(--ink-3);
+        text-shadow: var(--engrave-soft);
+      }
+
+      /* Wide instrument panes pan inside their own recess; the page never does. */
+      .field__scroll {
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+        scrollbar-color: var(--plate-lo) rgba(58, 42, 10, 0.22);
+      }
+      .field__scroll::-webkit-scrollbar {
+        height: 9px;
+      }
+      .field__scroll::-webkit-scrollbar-track {
+        background: rgba(58, 42, 10, 0.22);
+      }
+      .field__scroll::-webkit-scrollbar-thumb {
+        border: 0;
+        border-radius: 5px;
+        background: linear-gradient(180deg, var(--plate-hi), var(--plate-lo));
+      }
+      .field svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      #svg-arc {
+        min-width: 780px;
+      }
+      #svg-vern {
+        min-width: 640px;
+      }
+      @media (min-width: 62rem) {
+        #svg-arc,
+        #svg-vern {
+          min-width: 0;
+        }
+      }
+
+      .connector {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      /* SVG engraving classes ------------------------------------------- */
+      .grad-minor {
+        stroke: var(--ink-3);
+        stroke-width: 1;
+        opacity: 0.55;
+      }
+      .grad-med {
+        stroke: var(--ink-2);
+        stroke-width: 1.4;
+      }
+      .grad-major {
+        stroke: var(--ink);
+        stroke-width: 2;
+      }
+      .grad-num {
+        fill: var(--ink-2);
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 15px;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+      }
+      .grad-cap {
+        fill: var(--ink-3);
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 12.5px;
+        font-weight: 500;
+        letter-spacing: 0.14em;
+      }
+      .baseline {
+        stroke: var(--ink);
+        stroke-width: 2.4;
+      }
+      .crest {
+        fill: none;
+        stroke: var(--ink);
+        stroke-width: 2.6;
+        stroke-linejoin: round;
+      }
+      .crest-hi {
+        fill: none;
+        stroke: rgba(255, 250, 228, 0.6);
+        stroke-width: 1.2;
+        stroke-linejoin: round;
+      }
+      .index-line {
+        stroke: var(--ink);
+        stroke-width: 1.6;
+      }
+      .index-dash {
+        stroke: var(--ink-2);
+        stroke-width: 1.4;
+        stroke-dasharray: 7 5;
+      }
+      .sun-path {
+        fill: none;
+        stroke: var(--verm);
+        stroke-width: 2.6;
+        stroke-linecap: round;
+      }
+      .sun-path--behind {
+        stroke: var(--ink-2);
+        stroke-width: 1.8;
+        stroke-dasharray: 3 6;
+        stroke-linecap: butt;
+        opacity: 0.85;
+      }
+      .sun-tick {
+        stroke: var(--verm);
+        stroke-width: 1.6;
+      }
+      .sun-disc {
+        fill: var(--sun);
+        stroke: #57200a;
+        stroke-width: 1.6;
+      }
+      .sun-cross {
+        stroke: rgba(255, 244, 220, 0.92);
+        stroke-width: 1.4;
+      }
+      .callout {
+        fill: var(--verm-text);
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+      }
+      .callout-sm {
+        fill: var(--ink-2);
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 12.5px;
+        font-weight: 500;
+        letter-spacing: 0.09em;
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* The dial                                                            */
+      /* ------------------------------------------------------------------ */
+      .dial {
+        margin-top: 0.55rem;
+        padding: 0.9rem 0.85rem 0.75rem;
+        border-radius: 6px;
+        background: linear-gradient(
+          178deg,
+          var(--recess-lo) 0%,
+          var(--recess) 40%,
+          var(--recess-hi) 100%
+        );
+        box-shadow:
+          inset 0 3px 5px rgba(52, 38, 10, 0.42),
+          inset 0 -1px 0 rgba(255, 250, 228, 0.55);
+      }
+      .dial__rule {
+        position: relative;
+      }
+      .dial__cam {
+        display: block;
+        width: calc(100% - 30px);
+        margin: 0 15px;
+        height: clamp(66px, 9vw, 96px);
+      }
+      .dial__slider {
+        position: absolute;
+        inset: auto 0 -6px;
+        width: 100%;
+        height: 46px;
+        margin: 0;
+        background: transparent;
+        -webkit-appearance: none;
+        appearance: none;
+      }
+      .dial__slider::-webkit-slider-runnable-track {
+        height: 46px;
+        background: transparent;
+      }
+      .dial__slider::-moz-range-track {
+        height: 46px;
+        background: transparent;
+      }
+      .dial__slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 30px;
+        height: 42px;
+        border: 0;
+        border-radius: 4px;
+        background-image:
+          linear-gradient(
+            90deg,
+            rgba(141, 42, 14, 0) 13px,
+            var(--verm) 13px 17px,
+            rgba(141, 42, 14, 0) 17px
+          ),
+          repeating-linear-gradient(
+            96deg,
+            rgba(255, 252, 236, 0.16) 0 1px,
+            rgba(58, 42, 10, 0.09) 1px 3px
+          ),
+          linear-gradient(180deg, #f2e2b6 0%, #cdb379 46%, #9c8449 100%);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 253, 242, 0.9),
+          inset 0 -2px 0 rgba(48, 35, 8, 0.5),
+          0 2px 3px rgba(24, 18, 4, 0.5),
+          0 6px 12px -6px rgba(24, 18, 4, 0.8);
+        cursor: ew-resize;
+      }
+      .dial__slider::-moz-range-thumb {
+        width: 30px;
+        height: 42px;
+        border: 0;
+        border-radius: 4px;
+        background-image:
+          linear-gradient(
+            90deg,
+            rgba(141, 42, 14, 0) 13px,
+            var(--verm) 13px 17px,
+            rgba(141, 42, 14, 0) 17px
+          ),
+          linear-gradient(180deg, #f2e2b6 0%, #cdb379 46%, #9c8449 100%);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 253, 242, 0.9),
+          inset 0 -2px 0 rgba(48, 35, 8, 0.5),
+          0 2px 3px rgba(24, 18, 4, 0.5);
+        cursor: ew-resize;
+      }
+      .dial__slider:focus-visible {
+        outline: 2px solid var(--verm);
+        outline-offset: 2px;
+        border-radius: 4px;
+      }
+
+      .dial__months {
+        position: relative;
+        height: 1.15rem;
+        margin: 0.35rem 15px 0;
+      }
+      .dial__months span {
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.6rem;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        color: var(--ink-3);
+        text-shadow: var(--engrave-soft);
+        white-space: nowrap;
+      }
+
+      .dial__controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 0.75rem;
+        margin-top: 0.9rem;
+      }
+      .knob {
+        min-height: 44px;
+        min-width: 3.6rem;
+        padding: 0 0.9rem;
+        border: 0;
+        border-radius: 4px;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.74rem;
+        font-weight: 600;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--ink);
+        text-shadow: 0 1px 0 rgba(255, 253, 240, 0.6);
+        background-image:
+          repeating-linear-gradient(
+            96deg,
+            rgba(255, 252, 236, 0.14) 0 1px,
+            rgba(58, 42, 10, 0.07) 1px 3px
+          ),
+          linear-gradient(180deg, #eddcae 0%, #cdb379 52%, #a68d52 100%);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 253, 242, 0.9),
+          inset 0 -2px 0 rgba(48, 35, 8, 0.45),
+          0 2px 3px rgba(24, 18, 4, 0.42);
+        cursor: pointer;
+      }
+      .knob:hover {
+        background-image:
+          repeating-linear-gradient(
+            96deg,
+            rgba(255, 252, 236, 0.2) 0 1px,
+            rgba(58, 42, 10, 0.07) 1px 3px
+          ),
+          linear-gradient(180deg, #f6e6bb 0%, #d8bf86 52%, #b0975a 100%);
+      }
+      .knob:active {
+        box-shadow:
+          inset 0 2px 4px rgba(48, 35, 8, 0.55),
+          inset 0 -1px 0 rgba(255, 253, 242, 0.4);
+        transform: translateY(1px);
+      }
+      .knob:disabled {
+        cursor: not-allowed;
+        color: var(--ink-3);
+        opacity: 0.55;
+        background-image: linear-gradient(180deg, #cbb47f 0%, #b49c68 100%);
+        box-shadow: inset 0 2px 4px rgba(48, 35, 8, 0.4);
+      }
+
+      .setfield {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-left: auto;
+      }
+      .setfield label {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.66rem;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+        text-shadow: var(--engrave-soft);
+      }
+      .setfield input {
+        min-height: 44px;
+        padding: 0 0.55rem;
+        border: 0;
+        border-radius: 4px;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.82rem;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink);
+        background: linear-gradient(180deg, #b79f68 0%, #cdb47c 22%, #d9c288 100%);
+        box-shadow:
+          inset 0 2px 4px rgba(52, 38, 10, 0.5),
+          inset 0 -1px 0 rgba(255, 250, 228, 0.5);
+        caret-color: var(--verm);
+      }
+
+      .status {
+        margin: 0.7rem 0 0;
+        min-height: 1.2em;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.7rem;
+        font-weight: 500;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+        text-shadow: var(--engrave-soft);
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* Readout cells                                                       */
+      /* ------------------------------------------------------------------ */
+      .readout {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1px;
+        margin-top: 0.55rem;
+        border-radius: 6px;
+        overflow: hidden;
+        background: rgba(58, 42, 10, 0.42);
+        box-shadow:
+          inset 0 3px 5px rgba(52, 38, 10, 0.4),
+          0 1px 0 rgba(255, 250, 228, 0.5);
+      }
+      .cell {
+        padding: 0.8rem 0.9rem 0.85rem;
+        background: linear-gradient(178deg, var(--recess-lo), var(--recess-hi));
+      }
+      .cell dt {
+        margin: 0;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.62rem;
+        font-weight: 600;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+        text-shadow: var(--engrave-soft);
+      }
+      .cell dd {
+        margin: 0.28rem 0 0;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: clamp(1.15rem, 0.95rem + 0.95vw, 1.6rem);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.01em;
+        line-height: 1.1;
+        color: var(--ink);
+        text-shadow: var(--engrave);
+      }
+      .cell dd small {
+        display: block;
+        margin-top: 0.2rem;
+        font-size: 0.66rem;
+        font-weight: 500;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+      }
+      .cell--align dd {
+        color: var(--verm-text);
+      }
+      .cell--sky {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.3rem 0.9rem;
+      }
+      .cell--sky dd {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.25rem 0.7rem;
+        margin-top: 0;
+      }
+      .cell--sky dd small {
+        margin-top: 0;
+      }
+      @media (min-width: 30rem) {
+        .readout {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      @media (min-width: 58rem) {
+        .readout {
+          grid-template-columns: repeat(4, 1fr);
+        }
+      }
+      .gauge {
+        display: block;
+        width: 100%;
+        height: 22px;
+        margin-top: 0.4rem;
+      }
+
+      /* Honest placeholder stamp ----------------------------------------- */
+      .stamp {
+        display: inline-block;
+        padding: 0.18rem 0.5rem 0.22rem;
+        border: 1.5px dashed rgba(46, 37, 16, 0.55);
+        border-radius: 3px;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.62rem;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink);
+        background: rgba(58, 42, 10, 0.09);
+        text-shadow: none;
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* The log                                                             */
+      /* ------------------------------------------------------------------ */
+      .logwrap {
+        overflow-x: auto;
+        border-radius: 6px;
+        background: linear-gradient(178deg, var(--recess-lo), var(--recess-hi));
+        box-shadow:
+          inset 0 3px 5px rgba(52, 38, 10, 0.4),
+          inset 0 -1px 0 rgba(255, 250, 228, 0.5);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      caption {
+        padding: 0.7rem 0.85rem 0.15rem;
+        text-align: left;
+        font-size: 0.66rem;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+        text-shadow: var(--engrave-soft);
+      }
+      th,
+      td {
+        padding: 0.55rem 0.6rem;
+        text-align: left;
+        white-space: nowrap;
+      }
+      th {
+        font-size: 0.6rem;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+        border-bottom: 1.5px solid rgba(58, 42, 10, 0.45);
+        text-shadow: var(--engrave-soft);
+      }
+      td {
+        font-size: 0.82rem;
+        color: var(--ink);
+        border-bottom: 1px solid rgba(58, 42, 10, 0.2);
+        text-shadow: var(--engrave-soft);
+      }
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+      tbody tr.is-current td {
+        background: rgba(141, 42, 14, 0.13);
+      }
+      tbody tr.is-current td:first-child {
+        box-shadow: inset 3px 0 0 var(--verm);
+      }
+      .flag {
+        display: inline-block;
+        margin-left: 0.4rem;
+        padding: 0.1rem 0.34rem 0.14rem;
+        border-radius: 2px;
+        font-size: 0.58rem;
+        font-weight: 600;
+        letter-spacing: 0.13em;
+        color: #f6ecd2;
+        background: var(--verm);
+        text-shadow: 0 1px 0 rgba(40, 10, 2, 0.6);
+        vertical-align: 0.08em;
+      }
+      .flag--backup {
+        color: var(--ink);
+        background: rgba(58, 42, 10, 0.26);
+        box-shadow: inset 0 0 0 1px rgba(58, 42, 10, 0.5);
+        text-shadow: var(--engrave-soft);
+      }
+      .rowset {
+        min-height: 34px;
+        padding: 0 0.55rem;
+        border: 0;
+        border-radius: 3px;
+        font-family: inherit;
+        font-size: 0.66rem;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--ink);
+        background: linear-gradient(180deg, #e6d5a6 0%, #c3aa72 100%);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 253, 242, 0.8),
+          inset 0 -1px 0 rgba(48, 35, 8, 0.4);
+        cursor: pointer;
+      }
+      .rowset:hover {
+        background: linear-gradient(180deg, #f2e2b6 0%, #cfb67e 100%);
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* Feed + footer                                                       */
+      /* ------------------------------------------------------------------ */
+      .feed {
+        margin-top: 0.55rem;
+        padding: 1rem 0.95rem 1.05rem;
+        border-radius: 6px;
+        background: linear-gradient(178deg, var(--recess-lo), var(--recess-hi));
+        box-shadow:
+          inset 0 3px 5px rgba(52, 38, 10, 0.4),
+          inset 0 -1px 0 rgba(255, 250, 228, 0.55);
+      }
+      .feed p {
+        margin: 0.45rem 0 0;
+        max-width: 68ch;
+        font-size: 0.92rem;
+        color: var(--ink-2);
+        text-shadow: var(--engrave-soft);
+      }
+      .feed a {
+        display: inline-block;
+        margin-top: 0.15rem;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: clamp(0.78rem, 0.68rem + 0.4vw, 0.95rem);
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        word-break: break-all;
+        color: var(--verm-text);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 4px;
+        text-shadow: var(--engrave-soft);
+      }
+      .feed a:hover {
+        text-decoration-thickness: 2px;
+      }
+
+      .colophon {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0.5rem 1.5rem;
+        margin: 1.5rem 0 0;
+        padding-top: 0.9rem;
+        border-top: 1px solid rgba(58, 42, 10, 0.35);
+        box-shadow: 0 -2px 0 rgba(255, 250, 228, 0.45) inset;
+      }
+      .colophon p {
+        margin: 0;
+        max-width: 62ch;
+        font-size: 0.8rem;
+        line-height: 1.5;
+        color: var(--ink-2);
+        text-shadow: var(--engrave-soft);
+      }
+      .colophon .mark {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.63rem;
+        font-weight: 500;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+      }
+      .footnote {
+        max-width: 74rem;
+        margin: 1.1rem auto 0;
+        padding: 0 0.5rem;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.63rem;
+        font-weight: 500;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--on-slate);
+      }
+
+      /* ------------------------------------------------------------------ */
+      /* One authored moment: the instrument acquires on load.               */
+      /* ------------------------------------------------------------------ */
+      .crest,
+      .crest-hi {
+        stroke-dasharray: var(--len, 4000);
+        stroke-dashoffset: var(--len, 4000);
+      }
+      .acquired .crest,
+      .acquired .crest-hi {
+        stroke-dashoffset: 0;
+        transition: stroke-dashoffset 1100ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .grads,
+      .terrain,
+      .brackets {
+        opacity: 0;
+      }
+      .acquired .terrain {
+        opacity: 1;
+        transition: opacity 700ms cubic-bezier(0.16, 1, 0.3, 1) 120ms;
+      }
+      .acquired .grads {
+        opacity: 1;
+        transition: opacity 620ms cubic-bezier(0.16, 1, 0.3, 1) 420ms;
+      }
+      .acquired .brackets {
+        opacity: 1;
+        transition: opacity 620ms cubic-bezier(0.16, 1, 0.3, 1) 640ms;
+      }
+      .sunlayer {
+        opacity: 0;
+      }
+      .acquired .sunlayer {
+        opacity: 1;
+        transition: opacity 520ms cubic-bezier(0.16, 1, 0.3, 1) 860ms;
+      }
+      /* Once acquired, scrubbing is instant mechanical response, not entrance. */
+      .settled .sunlayer,
+      .settled .grads,
+      .settled .terrain,
+      .settled .brackets,
+      .settled .crest,
+      .settled .crest-hi {
+        transition: none;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .crest,
+        .crest-hi {
+          stroke-dashoffset: 0;
+        }
+        .grads,
+        .terrain,
+        .brackets,
+        .sunlayer {
+          opacity: 1;
+        }
+        *,
+        *::before,
+        *::after {
+          transition-duration: 1ms !important;
+          animation-duration: 1ms !important;
+        }
+      }
+
+      @media (max-width: 62rem) {
+        .connector {
+          display: none;
+        }
+      }
+      @media (max-width: 44rem) {
+        th,
+        td {
+          padding: 0.5rem 0.45rem;
+        }
+        .setfield {
+          margin-left: 0;
+          width: 100%;
+        }
+        .setfield input {
+          flex: 1;
+          min-width: 0;
+        }
+      }
+      @media (max-width: 30rem) {
+        .tag {
+          max-width: none;
+        }
+      }
+
+      /* Every surface keeps a flat base colour under its gradients, so the
+         material still reads if an image layer fails to paint. */
+      .plate {
+        background-color: var(--plate);
+      }
+      .field,
+      .dial,
+      .cell,
+      .logwrap,
+      .feed {
+        background-color: var(--recess);
+      }
+      .tag {
+        background-color: var(--verd);
+      }
+      .knob,
+      .rowset {
+        background-color: #cdb379;
+      }
+      .setfield input {
+        background-color: #cdb47c;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="plate">
+      <span class="bolt bolt--tl" aria-hidden="true"></span>
+      <span class="bolt bolt--tr" aria-hidden="true"></span>
+      <span class="bolt bolt--bl" aria-hidden="true"></span>
+      <span class="bolt bolt--br" aria-hidden="true"></span>
+
+      <header>
+        <h1>Sunrise Through the Notch</h1>
+        <p class="station">
+          <span>Goat Hill &middot; Kirkland &middot; Washington</span> &nbsp;
+          <span><b>Lat</b> 47.70765&deg; N</span> &nbsp;
+          <span><b>Long</b> 122.22206&deg; W</span> &nbsp;
+          <span><b>Eye</b> 92 m</span> &nbsp;
+          <span><b>Sector surveyed</b> 060&ndash;120&deg; true</span>
+        </p>
+        <hr class="rule" />
+
+        <!--
+          The pending state is pinned on. config/notch.json currently carries
+          validated: true, but F3 (the owner matching the silhouette against the
+          real view east) has not landed, and this tag is the element the brief
+          asked to redesign. Production drives it from the config flag and drops
+          the tag entirely once the geometry is signed off.
+        -->
+        <aside class="tag" role="note" aria-label="Geometry validation notice">
+          <strong class="tag__head">Calibration pending</strong>
+          <span class="tag__body">
+            Notch&nbsp;091 is the computed best guess. It has not been sighted
+            against the real view east yet, so every bearing on this plate is
+            provisional.
+            <a href="/candidates.html">Review the notch candidates</a>.
+          </span>
+        </aside>
+
+        <p class="verdict" id="verdict">Reading the plate&hellip;</p>
+      </header>
+
+      <section aria-labelledby="arc-h">
+        <div class="legend">
+          <h2 id="arc-h">The arc</h2>
+          <p>
+            Eastern skyline 060&ndash;120&deg; true &middot; vertical
+            exaggeration &times;6 &middot; sun mark not to scale
+          </p>
+        </div>
+        <figure class="field" id="field-arc">
+          <div class="field__axis" id="axis-arc" aria-hidden="true"></div>
+          <div class="field__scroll" id="scroll-arc" tabindex="0" role="group" aria-label="The arc, scrollable">
+          <svg
+            id="svg-arc"
+            viewBox="0 0 1080 380"
+            role="img"
+            aria-labelledby="arc-title arc-desc"
+          >
+            <title id="arc-title">
+              Engraved profile of the eastern Cascade skyline
+            </title>
+            <desc id="arc-desc">
+              The surveyed sector from 60 to 120 degrees true bearing, with the
+              selected morning's sunrise path drawn across it and the notch
+              bracketed by index marks.
+            </desc>
+          </svg>
+          </div>
+        </figure>
+        <svg
+          class="connector"
+          id="svg-connector"
+          viewBox="0 0 1080 46"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        ></svg>
+      </section>
+
+      <section aria-labelledby="vern-h">
+        <div class="legend">
+          <h2 id="vern-h">Vernier</h2>
+          <p>
+            Notch detail 087.6&ndash;093.6&deg; &middot; true angular scale 1:1
+            &middot; sun disc 0.53&deg; apparent &middot; floor 090.65&deg; at
+            0.707&deg;, 45.7 km out
+          </p>
+        </div>
+        <figure class="field" id="field-vern">
+          <div class="field__axis" id="axis-vern" aria-hidden="true"></div>
+          <div class="field__scroll" id="scroll-vern" tabindex="0" role="group" aria-label="Vernier detail, scrollable">
+          <svg
+            id="svg-vern"
+            viewBox="0 0 1080 352"
+            role="img"
+            aria-labelledby="vern-title vern-desc"
+          >
+            <title id="vern-title">Notch detail at true angular scale</title>
+            <desc id="vern-desc">
+              The V of the notch drawn undistorted, with the sun's disc at its
+              real apparent size and the crossing bearing indexed to tenths of a
+              degree.
+            </desc>
+          </svg>
+          </div>
+        </figure>
+      </section>
+
+      <section aria-labelledby="dial-h">
+        <div class="legend">
+          <h2 id="dial-h">Dial</h2>
+          <p>
+            Carriage sweeps 14 Aug 2026 &ndash; 31 Dec 2027 &middot; engraved cam
+            is the alignment score, 0&ndash;100
+          </p>
+        </div>
+        <div class="dial">
+          <div class="dial__rule">
+            <svg
+              class="dial__cam"
+              id="svg-cam"
+              viewBox="0 0 1080 104"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            ></svg>
+            <input
+              class="dial__slider"
+              id="dial-slider"
+              type="range"
+              min="0"
+              max="0"
+              step="1"
+              value="0"
+              aria-label="Sunrise date"
+            />
+          </div>
+          <div class="dial__months" id="dial-months" aria-hidden="true"></div>
+
+          <div class="dial__controls">
+            <button class="knob" id="knob-prev" type="button" aria-label="Previous day">
+              &minus; Day
+            </button>
+            <button class="knob" id="knob-next" type="button" aria-label="Next day">
+              + Day
+            </button>
+            <button class="knob" id="knob-peak" type="button">Set peak</button>
+            <span class="setfield">
+              <label for="dial-date">Set date</label>
+              <input id="dial-date" type="date" />
+            </span>
+          </div>
+          <p class="status" id="dial-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section aria-labelledby="read-h">
+        <div class="legend">
+          <h2 id="read-h">Reading</h2>
+          <p id="read-note">Published time is the sun's upper limb clearing the ridge</p>
+        </div>
+        <dl class="readout" id="readout"></dl>
+      </section>
+
+      <section aria-labelledby="log-h">
+        <div class="legend">
+          <h2 id="log-h">Log</h2>
+          <p id="log-note"></p>
+        </div>
+        <div class="logwrap">
+          <table id="log-table">
+            <caption id="log-caption"></caption>
+            <thead>
+              <tr>
+                <th scope="col">Morning</th>
+                <th scope="col">Ridge clear</th>
+                <th scope="col">Bearing</th>
+                <th scope="col">Align</th>
+                <th scope="col">Set dial</th>
+              </tr>
+            </thead>
+            <tbody id="log-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="feed" aria-labelledby="feed-h">
+        <div class="legend" style="margin-top: 0">
+          <h2 id="feed-h">Calendar feed</h2>
+        </div>
+        <a
+          href="https://sunrise-through-the-notch.netlify.app/calendar.ics"
+          id="feed-link"
+          >https://sunrise-through-the-notch.netlify.app/calendar.ics</a
+        >
+        <p>
+          Copy that address into your calendar app's &ldquo;subscribe by
+          URL&rdquo; option. Every window morning lands on your own calendar, and
+          your calendar does the waking.
+        </p>
+      </section>
+
+      <footer class="colophon">
+        <p id="caveat">
+          Predictions cover the shared distant horizon; every viewer still needs
+          their own unobstructed line of sight due east.
+        </p>
+        <p class="mark" id="mark"></p>
+      </footer>
+    </main>
+
+    <p class="footnote">
+      Design prototype C &middot; Toposcope &middot; not the shipped page
+    </p>
+
+    <script type="application/json" id="plate-data">
+{"hStart":60,"hStep":0.1,"el":[1.365,1.4,1.42,1.395,1.443,1.389,1.362,1.315,1.325,1.321,1.268,1.254,1.295,1.305,1.281,1.265,1.291,1.324,1.291,1.272,1.283,1.281,1.256,1.259,1.262,1.224,1.235,1.247,1.252,1.3,1.29,1.346,1.376,1.37,1.319,1.287,1.28,1.349,1.366,1.393,1.413,1.457,1.42,1.442,1.489,1.504,1.418,1.394,1.351,1.299,1.369,1.327,1.326,1.342,1.339,1.289,1.361,1.338,1.399,1.406,1.412,1.388,1.414,1.394,1.368,1.354,1.35,1.34,1.334,1.364,1.338,1.286,1.254,1.295,1.366,1.385,1.351,1.343,1.376,1.428,1.4,1.369,1.317,1.279,1.254,1.236,1.306,1.343,1.306,1.301,1.276,1.276,1.285,1.27,1.236,1.232,1.244,1.256,1.271,1.258,1.274,1.294,1.335,1.367,1.343,1.356,1.347,1.347,1.374,1.382,1.393,1.38,1.37,1.342,1.38,1.359,1.343,1.323,1.313,1.319,1.394,1.392,1.391,1.393,1.409,1.417,1.417,1.405,1.42,1.492,1.566,1.543,1.506,1.476,1.53,1.51,1.517,1.548,1.563,1.591,1.623,1.629,1.612,1.57,1.544,1.516,1.489,1.492,1.493,1.498,1.516,1.535,1.501,1.427,1.423,1.44,1.46,1.463,1.462,1.477,1.505,1.522,1.498,1.485,1.514,1.541,1.555,1.573,1.594,1.575,1.545,1.545,1.509,1.532,1.554,1.614,1.64,1.622,1.599,1.591,1.585,1.605,1.634,1.732,1.751,1.734,1.708,1.686,1.622,1.591,1.578,1.588,1.605,1.532,1.567,1.544,1.588,1.604,1.61,1.629,1.674,1.671,1.662,1.689,1.714,1.682,1.694,1.775,1.819,1.842,1.848,1.829,1.791,1.78,1.742,1.702,1.709,1.726,1.698,1.705,1.719,1.677,1.631,1.564,1.545,1.526,1.5,1.426,1.37,1.346,1.373,1.418,1.393,1.325,1.274,1.271,1.28,1.28,1.308,1.264,1.257,1.277,1.276,1.219,1.258,1.298,1.295,1.298,1.37,1.448,1.436,1.458,1.396,1.417,1.438,1.376,1.321,1.351,1.392,1.377,1.379,1.387,1.378,1.375,1.369,1.402,1.407,1.368,1.334,1.315,1.299,1.305,1.315,1.333,1.382,1.402,1.419,1.447,1.467,1.463,1.443,1.42,1.421,1.456,1.502,1.578,1.539,1.507,1.486,1.466,1.471,1.52,1.484,1.421,1.354,1.279,1.196,1.194,1.167,1.065,1.044,0.983,0.926,0.884,0.828,0.78,0.719,0.729,0.764,0.914,0.995,1.041,1.077,1.172,1.225,1.278,1.314,1.332,1.404,1.437,1.398,1.54,1.641,1.652,1.613,1.547,1.423,1.376,1.423,1.425,1.401,1.378,1.365,1.431,1.463,1.479,1.547,1.493,1.41,1.42,1.435,1.458,1.506,1.497,1.466,1.433,1.44,1.402,1.366,1.338,1.333,1.329,1.324,1.313,1.305,1.288,1.277,1.303,1.336,1.343,1.358,1.417,1.453,1.426,1.432,1.415,1.394,1.386,1.373,1.334,1.356,1.389,1.387,1.384,1.395,1.407,1.417,1.436,1.414,1.396,1.368,1.37,1.356,1.393,1.421,1.408,1.399,1.392,1.356,1.264,1.264,1.264,1.237,1.227,1.203,1.214,1.228,1.243,1.251,1.268,1.286,1.294,1.363,1.411,1.447,1.45,1.453,1.434,1.434,1.475,1.522,1.569,1.567,1.586,1.569,1.576,1.595,1.586,1.582,1.561,1.573,1.635,1.623,1.589,1.549,1.585,1.647,1.621,1.59,1.579,1.598,1.511,1.468,1.401,1.384,1.38,1.398,1.39,1.416,1.47,1.461,1.453,1.482,1.574,1.656,1.645,1.627,1.629,1.596,1.573,1.503,1.438,1.38,1.37,1.393,1.408,1.4,1.404,1.444,1.49,1.494,1.463,1.424,1.415,1.414,1.406,1.414,1.393,1.384,1.4,1.41,1.437,1.437,1.442,1.452,1.443,1.472,1.483,1.466,1.472,1.464,1.446,1.431,1.495,1.492,1.445,1.394,1.386,1.338,1.374,1.297,1.273,1.419,1.465,1.503,1.511,1.507,1.49,1.491,1.508,1.47,1.425,1.41,1.432,1.439,1.431,1.439,1.475,1.482,1.465,1.419,1.421,1.356,1.373,1.344,1.341,1.378,1.404,1.43,1.453,1.501,1.543,1.51,1.494,1.446,1.424,1.434,1.45,1.412,1.421,1.426,1.454,1.46,1.453,1.486,1.474,1.448,1.44,1.492,1.503,1.485,1.488,1.481,1.44,1.405,1.417,1.443,1.466,1.478,1.499,1.518,1.458,1.408,1.369,1.351,1.365,1.383,1.41,1.408,1.393,1.414,1.427,1.459,1.51,1.484,1.443,1.428,1.393,1.416,1.454,1.526,1.507,1.474,1.457,1.481,1.503,1.476,1.43,1.463,1.46,1.489,1.566,1.545,1.541,1.563,1.55,1.523,1.5,1.508,1.514,1.518,1.528,1.47,1.438,1.441,1.479,1.484,1.488,1.544,1.552,1.536],"start":"2026-08-14","end":"2027-12-31","az":[69.274,69.724,70.336,70.84,71.297,71.762,72.367,73.075,73.527,74.179,74.551,75.113,75.528,76.144,76.763,77.202,77.847,78.543,78.921,79.441,80.111,80.88,81.339,81.817,82.244,82.647,83.147,83.53,84.11,84.883,85.428,85.937,86.554,86.996,87.771,88.474,88.93,89.382,89.742,90.077,90.426,91.647,92.499,92.92,93.638,94.166,94.66,95.124,95.65,96.409,96.876,97.542,98.069,98.664,99.078,99.611,100.453,101.174,101.758,102.324,102.886,103.266,103.813,104.64,105.015,105.46,106.084,106.552,107.144,107.733,108.276,108.692,109.052,109.841,110.327,110.891,111.283,111.893,112.394,112.842,113.453,113.936,114.334,114.917,115.239,115.736,116.334,116.649,117.191,117.62,118.166,118.57,118.945,119.278,119.855,120.215,120.604,120.984,121.356,121.719,122.072,122.416,122.751,123.076,123.391,123.695,123.99,124.273,124.546,124.808,125.059,125.298,125.525,125.741,125.945,126.137,126.316,126.483,126.638,126.779,126.908,127.024,127.127,127.217,127.293,127.356,127.406,127.442,127.465,127.474,127.47,127.453,127.422,127.377,127.319,127.248,127.163,127.066,126.955,126.831,126.694,126.544,126.381,126.206,126.018,125.818,125.606,125.382,125.146,124.898,124.639,124.369,124.087,123.795,123.492,123.179,122.855,122.522,122.179,121.826,121.463,121.092,120.712,120.323,119.942,119.38,119.096,118.652,118.254,117.681,117.265,116.731,116.395,115.816,115.3,115.014,114.391,114.008,113.499,112.93,112.438,112.055,111.326,110.922,110.378,109.943,109.404,108.71,108.322,107.748,107.158,106.563,106.085,105.455,105.008,104.615,103.778,103.251,102.848,102.293,101.71,101.115,100.375,99.521,98.998,98.586,97.974,97.415,96.802,96.286,95.52,94.996,94.531,93.929,93.392,92.703,92.402,90.728,90.313,89.945,89.573,89.264,88.741,88.076,87.448,86.799,86.273,85.645,85.161,84.344,83.852,83.314,82.807,82.435,82.065,81.513,81.105,80.407,79.717,79.162,78.707,78.048,77.548,76.927,76.285,75.722,75.218,74.696,74.283,73.732,73.168,72.524,71.886,71.452,70.982,70.425,69.828,69.333,68.906,68.38,68.067,67.581,67.055,66.636,66.266,65.825,65.311,64.851,64.588,64.18,63.655,63.29,62.728,62.374,62.012,61.696,61.305,60.939,60.637,60.438,60.035,59.702,59.389,59.086,58.791,58.506,58.23,57.964,57.707,57.46,57.223,56.996,56.779,56.572,56.376,56.19,56.015,55.85,55.697,55.554,55.423,55.303,55.193,55.095,55.008,54.933,54.869,54.817,54.776,54.746,54.728,54.721,54.726,54.742,54.77,54.81,54.86,54.923,54.996,55.081,55.177,55.285,55.403,55.532,55.673,55.824,55.986,56.159,56.342,56.536,56.74,56.954,57.178,57.412,57.656,57.91,58.173,58.445,58.727,59.017,59.317,59.625,59.942,60.306,60.599,60.892,61.15,61.514,61.884,62.235,62.59,63.17,63.462,64.058,64.525,64.779,65.134,65.625,66.097,66.491,66.942,67.413,67.94,68.239,68.731,69.16,69.581,70.173,70.691,71.208,71.658,72.241,72.749,73.422,74.069,74.457,74.947,75.367,76.001,76.594,77.109,77.738,78.446,78.822,79.276,79.985,80.569,81.238,81.713,82.175,82.576,82.921,83.401,83.931,84.563,85.263,85.82,86.362,86.878,87.567,88.14,88.806,89.303,89.603,89.991,90.34,91.186,92.426,92.755,93.412,93.939,94.534,94.989,95.51,96.27,96.776,97.374,97.942,98.541,98.938,99.45,100.222,100.946,101.638,102.23,102.77,103.187,103.651,104.522,104.942,105.248,105.99,106.424,106.974,107.586,108.096,108.578,108.984,109.736,110.164,110.786,111.163,111.708,112.32,112.758,113.273,113.855,114.262,114.766,115.169,115.58,116.11,116.575,117.116,117.549,117.956,118.495,118.873,119.209,119.637,120.117,120.508,120.891,121.264,121.629,121.986,122.332,122.669,122.997,123.314,123.622,123.919,124.205,124.481,124.745,124.999,125.241,125.471,125.69,125.896,126.091,126.273,126.443,126.6,126.745,126.877,126.996,127.102,127.195,127.274,127.341,127.394,127.433,127.459,127.472,127.471,127.457,127.429,127.388,127.333,127.265,127.184,127.089,126.981,126.86],"sc":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,20.6,24.7,28.3,31.8,36,39.3,44.2,50.8,55.5,59.8,65.1,68.8,75.5,81.4,85.3,89.2,92.3,95.1,98.1,91.5,84.2,80.6,74.5,70,65.8,61.8,57.4,50.9,46.9,41.2,36.7,31.6,28.1,23.6,16.4,10.3,5.3,0.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.7,5.7,10.8,17.1,24.3,28.8,32.3,37.5,42.3,47.5,51.9,58.5,62.9,66.9,72,76.6,82.5,85,99.3,97.1,94,90.8,88.2,83.7,78,72.7,67.2,62.7,57.3,53.2,46.2,42,37.4,33.1,29.9,26.8,22.1,18.6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,19.7,23.8,27.7,31.1,34.1,38.2,42.7,48.1,54.1,58.8,63.4,67.8,73.7,78.6,84.3,88.5,91.1,94.4,97.3,95.4,84.8,82,76.4,72,66.9,63,58.5,52.1,47.8,42.7,37.8,32.7,29.3,24.9,18.4,12.2,6.3,1.2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"mi":[372,373,375,377,378,379,381,383,384,386,387,388,389,391,393,393,395,398,398,399,401,404,404,405,406,406,407,408,409,412,413,414,415,416,418,421,421,422,422,422,422,427,430,430,433,434,435,435,436,439,440,441,443,444,445,446,449,451,453,454,456,456,457,460,461,462,464,465,467,468,470,471,471,474,476,477,478,480,482,423,425,427,428,430,431,433,435,436,438,439,441,443,444,445,448,449,450,452,453,455,456,458,459,461,462,463,465,466,467,469,470,471,472,473,475,476,477,478,479,480,481,482,482,483,484,485,485,486,487,487,488,488,488,489,489,489,489,490,490,490,490,490,490,489,489,489,489,488,488,487,487,486,486,485,484,484,483,482,481,480,479,478,477,476,475,473,473,472,471,469,467,466,465,463,461,461,459,458,456,454,453,452,449,448,446,445,443,441,440,438,436,434,432,430,429,428,424,423,422,420,418,416,413,410,408,407,405,403,401,399,396,394,453,451,449,447,446,438,437,436,435,435,433,431,429,426,424,422,421,417,416,414,412,411,410,409,407,405,402,400,399,396,395,392,390,388,386,384,383,381,379,377,374,373,371,369,367,365,364,362,361,359,357,356,355,354,352,350,349,348,346,345,343,342,341,340,338,337,336,336,334,333,332,332,331,330,329,328,327,327,326,325,325,324,324,323,323,323,322,322,322,321,321,321,321,321,321,321,321,321,321,322,322,322,322,323,323,323,324,324,325,326,326,327,327,328,329,330,330,331,332,333,334,335,336,337,338,339,340,341,342,343,344,345,346,347,348,349,350,351,352,355,355,358,359,360,360,362,364,365,366,367,369,369,371,372,373,375,376,378,379,380,382,384,386,387,388,389,391,392,393,395,397,398,399,401,402,404,405,406,406,407,407,409,410,412,414,415,416,418,419,421,422,422,422,422,425,430,430,432,433,434,435,436,438,439,441,442,444,444,445,448,450,452,454,455,456,457,460,461,461,464,464,466,468,469,470,471,474,475,477,478,480,482,483,485,487,488,490,491,432,434,436,438,439,440,443,444,445,447,449,450,452,453,455,456,457,459,460,462,463,464,466,467,468,470,471,472,473,474,475,477,478,479,480,480,481,482,483,484,484,485,486,486,487,487,488,488,489,489,489,489,490,490,490],"cuBase":29778553,"cu":[0,1441,2883,4324,5765,7206,8648,10091,11532,12974,14414,15856,17297,18738,20180,21621,23063,24505,25945,27387,28829,30271,31712,33153,34593,36034,37475,38915,40357,41799,43240,44681,46123,47564,49006,50448,51889,53329,54770,56210,57650,59095,60537,61978,63420,64861,66302,67743,69184,70626,72067,73509,74950,76392,77832,79273,80716,82159,83600,85042,86483,87924,89365,90808,92248,93689,95131,96572,98014,99456,100897,102338,103779,105222,106663,108105,109546,110988,112429,113871,115313,116754,118195,119638,121078,122520,123962,125403,126845,128287,129729,131170,132612,134053,135495,136936,138378,139819,141261,142702,144144,145585,147027,148468,149910,151351,152792,154234,155675,157116,158557,159999,161440,162881,164322,165763,167204,168645,170086,171527,172968,174409,175850,177291,178731,180172,181613,183053,184494,185935,187375,188815,190256,191696,193136,194577,196017,197457,198897,200337,201777,203217,204657,206097,207537,208976,210416,211856,213295,214735,216174,217614,219053,220493,221932,223371,224810,226250,227689,229128,230567,232006,233445,234884,236323,237761,239200,240639,242078,243516,244955,246393,247832,249270,250709,252148,253586,255025,256464,257902,259340,260779,262216,263655,265094,266532,267971,269408,270847,272285,273723,275161,276600,278037,279476,280915,282352,283790,285229,286667,288105,289543,290981,292417,293855,295294,296732,298170,299608,301047,302484,303922,305361,306799,308237,309674,311114,312546,313985,315424,316863,318302,319741,321178,322616,324054,325492,326930,328368,329805,331243,332681,334120,335559,336998,338436,339875,341312,342750,344188,345626,347064,348502,349940,351377,352815,354254,355692,357131,358569,360007,361444,362882,364320,365759,367197,368634,370073,371511,372949,374389,375827,377265,378704,380143,381581,383019,384458,385897,387336,388774,390213,391650,393089,394528,395967,397406,398845,400284,401723,403162,404601,406040,407479,408918,410357,411796,413236,414675,416114,417554,418993,420432,421872,423311,424751,426190,427630,429070,430509,431949,433389,434829,436269,437709,439148,440588,442028,443469,444909,446349,447789,449229,450670,452110,453550,454991,456431,457871,459312,460752,462193,463634,465074,466515,467956,469396,470837,472278,473719,475160,476600,478041,479482,480923,482364,483805,485246,486687,488128,489569,491010,492452,493893,495334,496775,498215,499657,501098,502539,503980,505422,506863,508305,509747,511187,512628,514070,515511,516952,518393,519835,521276,522717,524158,525599,527040,528482,529924,531365,532806,534248,535689,537132,538574,540014,541455,542896,544338,545780,547221,548663,550105,551545,552986,554428,555870,557312,558753,560193,561634,563074,564515,565956,567398,568840,570281,571722,573163,574605,576047,577488,578929,580369,581810,583250,584692,586137,587577,589019,590460,591902,593343,594784,596226,597667,599109,600550,601991,603432,604873,606316,607758,609200,610641,612083,613523,614964,616408,617848,619289,620731,622172,623613,625055,626497,627938,629379,630822,632263,633705,635145,636587,638029,639471,640912,642354,643795,645237,646678,648119,649561,651003,652445,653887,655328,656770,658211,659652,661094,662536,663978,665419,666861,668302,669743,671185,672626,674068,675509,676951,678392,679833,681275,682716,684157,685598,687040,688481,689922,691363,692804,694245,695686,697127,698568,700009,701450,702891,704331,705772,707213,708653,710094,711534,712975,714415,715856,717296,718736,720177,721617,723057,724497,725937],"windows":[{"id":"w-2026-09-12","firstDate":"2026-09-12","lastDate":"2026-10-02","peakDate":"2026-09-23","peakScore":98.09,"dayCount":21},{"id":"w-2027-03-11","firstDate":"2027-03-11","lastDate":"2027-03-30","peakDate":"2027-03-19","peakScore":99.33,"dayCount":20},{"id":"w-2027-09-13","firstDate":"2027-09-13","lastDate":"2027-10-02","peakDate":"2027-09-23","peakScore":97.35,"dayCount":20}],"notch":{"candidateId":"notch-091","azimuthLeft":80.95,"azimuthRight":104.4,"azimuthCenter":90.65,"widthDeg":23.45,"validated":true},"tz":"America/Los_Angeles","threshold":50}
+    </script>
+    <script>
+      "use strict";
+
+      /* ================================================================== */
+      /* Committed data                                                     */
+      /* ================================================================== */
+      var P = JSON.parse(document.getElementById("plate-data").textContent);
+
+      var LAT = 47.70765;
+      var LON = -122.22206;
+      var RAD = Math.PI / 180;
+      var SEMI = 0.267; /* solar semidiameter, degrees (src/lib/astronomy.ts) */
+      var DAY = 86400000;
+      var N = P.az.length;
+      var START_MS = Date.parse(P.start + "T00:00:00Z");
+      var FEED_URL = "https://sunrise-through-the-notch.netlify.app/calendar.ics";
+      var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+      /* ================================================================== */
+      /* Geometry + astronomy — the same model the build pipeline uses       */
+      /* ================================================================== */
+
+      /** Apparent horizon elevation at an azimuth, linearly interpolated. */
+      function ridgeAt(az) {
+        var p = (az - P.hStart) / P.hStep;
+        var last = P.el.length - 1;
+        if (p <= 0) return P.el[0];
+        if (p >= last) return P.el[last];
+        var i = Math.floor(p);
+        var t = p - i;
+        return P.el[i] * (1 - t) + P.el[i + 1] * t;
+      }
+
+      /** Meeus refraction, degrees to add to a geometric altitude. */
+      function refraction(h) {
+        return 1.02 / Math.tan((h + 10.3 / (h + 5.11)) * RAD) / 60;
+      }
+
+      /** Apparent solar azimuth + altitude at a UTC instant. */
+      function sunPos(ms) {
+        var jd = ms / DAY + 2440587.5;
+        var n = jd - 2451545.0;
+        var L = (280.46 + 0.9856474 * n) % 360;
+        var g = ((357.528 + 0.9856003 * n) % 360) * RAD;
+        var lam = (L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * RAD;
+        var eps = (23.439 - 0.0000004 * n) * RAD;
+        var ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+        var dec = Math.asin(Math.sin(eps) * Math.sin(lam));
+        var gmst = (18.697374558 + 24.06570982441908 * n) % 24;
+        var lst = ((gmst * 15 + LON) % 360) * RAD;
+        var H = lst - ra;
+        var lat = LAT * RAD;
+        var alt =
+          Math.asin(
+            Math.sin(lat) * Math.sin(dec) +
+              Math.cos(lat) * Math.cos(dec) * Math.cos(H)
+          ) / RAD;
+        var az =
+          Math.atan2(
+            Math.sin(H),
+            Math.cos(H) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat)
+          ) /
+            RAD +
+          180;
+        az = ((az % 360) + 360) % 360;
+        return { az: az, alt: alt + refraction(alt) };
+      }
+
+      /* ================================================================== */
+      /* Dates + formatting                                                 */
+      /* ================================================================== */
+      function dateAt(i) {
+        return new Date(START_MS + i * DAY).toISOString().slice(0, 10);
+      }
+      function indexOfDate(d) {
+        return Math.round((Date.parse(d + "T00:00:00Z") - START_MS) / DAY);
+      }
+      function crossMs(i) {
+        return (P.cuBase + P.cu[i]) * 60000;
+      }
+      function pad(n, w) {
+        var s = String(n);
+        while (s.length < w) s = "0" + s;
+        return s;
+      }
+      function fmtDate(d) {
+        var p = d.split("-");
+        return p[2] + " " + MON[+p[1] - 1] + " " + p[0];
+      }
+      function fmtShort(d) {
+        var p = d.split("-");
+        return p[2] + " " + MON[+p[1] - 1];
+      }
+      function fmtTime(min) {
+        return pad(Math.floor(min / 60), 2) + ":" + pad(min % 60, 2);
+      }
+      function fmtAz(a) {
+        var s = a.toFixed(2);
+        while (s.indexOf(".") < 3) s = "0" + s;
+        return s + "°";
+      }
+
+      /* ================================================================== */
+      /* Small SVG helpers                                                  */
+      /* ================================================================== */
+      var NS = "http://www.w3.org/2000/svg";
+      function svg(tag, attrs, text) {
+        var n = document.createElementNS(NS, tag);
+        for (var k in attrs) if (attrs[k] !== null) n.setAttribute(k, attrs[k]);
+        if (text !== undefined) n.textContent = text;
+        return n;
+      }
+      function group(cls) {
+        return svg("g", cls ? { class: cls } : {});
+      }
+      /** Vertical falloff mask so hachure is dense at the crest, faint at the base. */
+      function makeFadeMask(defs, id, yTop, yBot) {
+        var lg = svg("linearGradient", {
+          id: id + "-g", x1: "0", y1: yTop, x2: "0", y2: yBot,
+          gradientUnits: "userSpaceOnUse"
+        });
+        lg.appendChild(svg("stop", { offset: "0", "stop-color": "#fff", "stop-opacity": "1" }));
+        lg.appendChild(svg("stop", { offset: "0.45", "stop-color": "#fff", "stop-opacity": "0.52" }));
+        lg.appendChild(svg("stop", { offset: "1", "stop-color": "#fff", "stop-opacity": "0.08" }));
+        defs.appendChild(lg);
+        var m = svg("mask", { id: id });
+        m.appendChild(
+          svg("rect", { x: "0", y: "0", width: "1200", height: "700", fill: "url(#" + id + "-g)" })
+        );
+        defs.appendChild(m);
+      }
+
+      /* ================================================================== */
+      /* Field I — THE ARC                                                  */
+      /* ================================================================== */
+      var F1 = { a0: 58, a1: 122, e0: 0, e1: 3.2, x0: 78, x1: 1064, y0: 14, y1: 310 };
+      function x1of(a) {
+        return F1.x0 + ((a - F1.a0) / (F1.a1 - F1.a0)) * (F1.x1 - F1.x0);
+      }
+      function y1of(e) {
+        return F1.y1 - ((e - F1.e0) / (F1.e1 - F1.e0)) * (F1.y1 - F1.y0);
+      }
+
+      var arcSvg = document.getElementById("svg-arc");
+      var arcSun = group("sunlayer");
+
+      function buildArc() {
+        var defs = svg("defs");
+        /* Cartographic hachure: downslope hairlines, dense at the crest and
+           thinning toward the base, the way a panorama plate is engraved. */
+        var hatch = svg("pattern", {
+          id: "hach", width: "5", height: "5", patternUnits: "userSpaceOnUse"
+        });
+        hatch.appendChild(
+          svg("line", {
+            x1: "0.5", y1: "0", x2: "0.5", y2: "5",
+            stroke: "#4d3f1e", "stroke-width": "0.9", opacity: "0.42"
+          })
+        );
+        defs.appendChild(hatch);
+        var hatch2 = svg("pattern", {
+          id: "hach2", width: "5", height: "5", patternUnits: "userSpaceOnUse"
+        });
+        hatch2.appendChild(
+          svg("line", {
+            x1: "0.5", y1: "0", x2: "0.5", y2: "5",
+            stroke: "#4d3f1e", "stroke-width": "0.9", opacity: "0.24"
+          })
+        );
+        defs.appendChild(hatch2);
+
+        makeFadeMask(defs, "fade1", y1of(1.95), y1of(0));
+        arcSvg.appendChild(defs);
+
+        /* Ridge geometry ------------------------------------------------- */
+        var d = "";
+        for (var a = F1.a0; a <= F1.a1 + 1e-9; a += 0.1) {
+          d += (d ? "L" : "M") + x1of(a).toFixed(2) + " " + y1of(ridgeAt(a)).toFixed(2);
+        }
+        var closed = d + "L" + F1.x1 + " " + F1.y1 + "L" + F1.x0 + " " + F1.y1 + "Z";
+        var clip1 = svg("clipPath", { id: "terr1" });
+        clip1.appendChild(svg("path", { d: closed }));
+        defs.appendChild(clip1);
+
+        var terrain = group("terrain");
+        terrain.appendChild(svg("path", { d: closed, fill: "rgba(58,42,10,0.11)" }));
+        /* Relief: the burin's shadow hugging the crest, cut to the mass. */
+        var relief1 = svg("g", { "clip-path": "url(#terr1)" });
+        relief1.appendChild(
+          svg("path", {
+            d: d, transform: "translate(0,7)", fill: "none",
+            stroke: "rgba(58,42,10,0.22)", "stroke-width": "14"
+          })
+        );
+        terrain.appendChild(relief1);
+        terrain.appendChild(svg("path", { d: closed, fill: "url(#hach)", mask: "url(#fade1)" }));
+        terrain.appendChild(
+          svg("line", {
+            x1: F1.x0, y1: F1.y1, x2: F1.x1, y2: F1.y1, class: "baseline"
+          })
+        );
+        arcSvg.appendChild(terrain);
+
+        /* Sectors the survey does not cover ------------------------------ */
+        var grads = group("grads");
+        [[F1.a0, 60], [120, F1.a1]].forEach(function (r) {
+          grads.appendChild(
+            svg("rect", {
+              x: x1of(r[0]), y: F1.y0, width: x1of(r[1]) - x1of(r[0]),
+              height: F1.y1 - F1.y0, fill: "url(#hach2)"
+            })
+          );
+          grads.appendChild(
+            svg("line", {
+              x1: x1of(r[0] === F1.a0 ? 60 : 120), y1: F1.y0,
+              x2: x1of(r[0] === F1.a0 ? 60 : 120), y2: F1.y1, class: "grad-med"
+            })
+          );
+        });
+
+        /* Azimuth scale (bottom) — belongs to the drawing, so it pans with it. */
+        for (var az = 60; az <= 120.001; az += 1) {
+          var x = x1of(az);
+          var major = az % 10 === 0;
+          var med = az % 5 === 0;
+          grads.appendChild(
+            svg("line", {
+              x1: x, y1: F1.y1, x2: x, y2: F1.y1 + (major ? 17 : med ? 12 : 7),
+              class: major ? "grad-major" : med ? "grad-med" : "grad-minor"
+            })
+          );
+          if (major) {
+            grads.appendChild(
+              svg(
+                "text",
+                { x: x, y: F1.y1 + 36, class: "grad-num", "text-anchor": "middle" },
+                pad(az, 3)
+              )
+            );
+          }
+        }
+        grads.appendChild(
+          svg(
+            "text",
+            { x: F1.x0 + 56, y: F1.y1 + 58, class: "grad-cap" },
+            "AZIMUTH ° TRUE"
+          )
+        );
+        grads.appendChild(
+          svg(
+            "text",
+            { x: F1.x1, y: F1.y1 + 58, class: "grad-cap", "text-anchor": "end" },
+            "SURVEY LIMIT 060–120"
+          )
+        );
+        arcSvg.appendChild(grads);
+
+        /* Ridge crest, engraved ------------------------------------------ */
+        var crestHi = svg("path", { d: d, class: "crest-hi", transform: "translate(0,2.2)" });
+        var crest = svg("path", { d: d, class: "crest" });
+        arcSvg.appendChild(crestHi);
+        arcSvg.appendChild(crest);
+
+        /* Notch brackets -------------------------------------------------- */
+        var br = group("brackets");
+        var xl = x1of(P.notch.azimuthLeft);
+        var xr = x1of(P.notch.azimuthRight);
+        var xc = x1of(P.notch.azimuthCenter);
+        /* Index marks, not a frame: the verticals break in the middle. */
+        [xl, xr].forEach(function (x) {
+          br.appendChild(svg("line", { x1: x, y1: F1.y0 + 6, x2: x, y2: F1.y0 + 46, class: "index-line" }));
+          br.appendChild(svg("line", { x1: x, y1: F1.y1 - 54, x2: x, y2: F1.y1, class: "index-line" }));
+        });
+        br.appendChild(
+          svg("path", {
+            d: "M" + xl + " " + (F1.y0 + 18) + "V" + (F1.y0 + 6) + "H" + xr + "V" + (F1.y0 + 18),
+            fill: "none", stroke: "var(--ink)", "stroke-width": "1.6"
+          })
+        );
+        br.appendChild(
+          svg(
+            "text",
+            { x: (xl + xr) / 2, y: F1.y0 - 1, class: "grad-cap", "text-anchor": "middle" },
+            "NOTCH‑091 APERTURE 23.45°"
+          )
+        );
+        br.appendChild(
+          svg(
+            "text",
+            { x: xl + 5, y: F1.y0 + 34, class: "callout-sm" },
+            "080.95°"
+          )
+        );
+        br.appendChild(
+          svg(
+            "text",
+            { x: xr - 5, y: F1.y0 + 34, class: "callout-sm", "text-anchor": "end" },
+            "104.40°"
+          )
+        );
+        /* Floor index — the deepest point, the target. */
+        br.appendChild(
+          svg("line", { x1: xc, y1: y1of(ridgeAt(P.notch.azimuthCenter)), x2: xc, y2: F1.y1 + 22, class: "index-dash" })
+        );
+        br.appendChild(
+          svg("path", {
+            d: "M" + (xc - 7) + " " + (F1.y1 + 22) + "L" + (xc + 7) + " " + (F1.y1 + 22) + "L" + xc + " " + (F1.y1 + 9) + "Z",
+            fill: "var(--ink)"
+          })
+        );
+        arcSvg.appendChild(br);
+
+        arcSvg.appendChild(arcSun);
+
+        /* Vernier field-of-view bracket + leader lines -------------------- */
+        var vb = group("brackets");
+        var vx0 = x1of(F2.a0);
+        var vx1 = x1of(F2.a1);
+        vb.appendChild(
+          svg("path", {
+            d: "M" + vx0 + " " + (F1.y1 - 12) + "V" + F1.y1 + "H" + vx1 + "V" + (F1.y1 - 12),
+            fill: "none", stroke: "var(--verm)", "stroke-width": "1.8"
+          })
+        );
+        arcSvg.appendChild(vb);
+
+        var conn = document.getElementById("svg-connector");
+        conn.appendChild(
+          svg("line", { x1: vx0, y1: 0, x2: F2.x0, y2: 46, stroke: "var(--verm)", "stroke-width": "1.4", "vector-effect": "non-scaling-stroke", "stroke-dasharray": "5 4" })
+        );
+        conn.appendChild(
+          svg("line", { x1: vx1, y1: 0, x2: F2.x1, y2: 46, stroke: "var(--verm)", "stroke-width": "1.4", "vector-effect": "non-scaling-stroke", "stroke-dasharray": "5 4" })
+        );
+
+        /* Prime the draw-on animation. */
+        var len = crest.getTotalLength ? crest.getTotalLength() : 4000;
+        crest.style.setProperty("--len", len);
+        crestHi.style.setProperty("--len", len);
+      }
+
+      /* ================================================================== */
+      /* Field II — VERNIER (true 1:1 angular scale)                        */
+      /* ================================================================== */
+      var F2 = { a0: 87.6, a1: 93.6, e0: 0.15, e1: 2.2, x0: 78, x1: 1064, y0: 14 };
+      F2.upd = (F2.x1 - F2.x0) / (F2.a1 - F2.a0); /* units per degree, both axes */
+      F2.y1 = F2.y0 + (F2.e1 - F2.e0) * F2.upd;
+      function x2of(a) {
+        return F2.x0 + (a - F2.a0) * F2.upd;
+      }
+      function y2of(e) {
+        return F2.y1 - (e - F2.e0) * F2.upd;
+      }
+
+      var vernSvg = document.getElementById("svg-vern");
+      var vernSun = group("sunlayer");
+
+      function buildVern() {
+        vernSvg.setAttribute("viewBox", "0 0 1080 " + (F2.y1 + 62).toFixed(0));
+
+        var d = "";
+        for (var a = F2.a0; a <= F2.a1 + 1e-9; a += 0.05) {
+          d += (d ? "L" : "M") + x2of(a).toFixed(2) + " " + y2of(ridgeAt(a)).toFixed(2);
+        }
+        var defs2 = svg("defs");
+        makeFadeMask(defs2, "fade2", y2of(1.75), y2of(F2.e0));
+        vernSvg.appendChild(defs2);
+
+        var closed = d + "L" + F2.x1 + " " + F2.y1 + "L" + F2.x0 + " " + F2.y1 + "Z";
+        var clip2 = svg("clipPath", { id: "terr2" });
+        clip2.appendChild(svg("path", { d: closed }));
+        defs2.appendChild(clip2);
+
+        var terrain = group("terrain");
+        terrain.appendChild(svg("path", { d: closed, fill: "rgba(58,42,10,0.11)" }));
+        var relief2 = svg("g", { "clip-path": "url(#terr2)" });
+        relief2.appendChild(
+          svg("path", {
+            d: d, transform: "translate(0,9)", fill: "none",
+            stroke: "rgba(58,42,10,0.22)", "stroke-width": "18"
+          })
+        );
+        terrain.appendChild(relief2);
+        terrain.appendChild(svg("path", { d: closed, fill: "url(#hach)", mask: "url(#fade2)" }));
+        terrain.appendChild(
+          svg("line", { x1: F2.x0, y1: F2.y1, x2: F2.x1, y2: F2.y1, class: "baseline" })
+        );
+        vernSvg.appendChild(terrain);
+
+        var grads = group("grads");
+        /* Azimuth graduations, 0.1° minor / 0.5° medium / 1° labelled. */
+        for (var k = 0; k <= (F2.a1 - F2.a0) * 10 + 0.001; k++) {
+          var az = Math.round((F2.a0 + k / 10) * 10) / 10;
+          var x = x2of(az);
+          var whole = Math.abs(az - Math.round(az)) < 1e-9;
+          var halfd = Math.abs(az * 2 - Math.round(az * 2)) < 1e-9;
+          grads.appendChild(
+            svg("line", {
+              x1: x, y1: F2.y1, x2: x, y2: F2.y1 + (whole ? 17 : halfd ? 12 : 7),
+              class: whole ? "grad-major" : halfd ? "grad-med" : "grad-minor"
+            })
+          );
+          if (whole) {
+            grads.appendChild(
+              svg("text", { x: x, y: F2.y1 + 36, class: "grad-num", "text-anchor": "middle" }, pad(az, 3))
+            );
+          }
+        }
+        grads.appendChild(
+          svg("text", { x: F2.x0 + 56, y: F2.y1 + 57, class: "grad-cap" }, "AZIMUTH ° TRUE")
+        );
+        grads.appendChild(
+          svg("text", { x: F2.x1, y: F2.y1 + 57, class: "grad-cap", "text-anchor": "end" }, "SCALE 1:1 · NO EXAGGERATION")
+        );
+        vernSvg.appendChild(grads);
+
+        vernSvg.appendChild(svg("path", { d: d, class: "crest-hi", transform: "translate(0,2)" }));
+        vernSvg.appendChild(svg("path", { d: d, class: "crest" }));
+
+        var br = group("brackets");
+        var xc = x2of(P.notch.azimuthCenter);
+        br.appendChild(
+          svg("line", { x1: xc, y1: y2of(ridgeAt(P.notch.azimuthCenter)), x2: xc, y2: F2.y1 + 22, class: "index-dash" })
+        );
+        br.appendChild(
+          svg("path", {
+            d: "M" + (xc - 7) + " " + (F2.y1 + 22) + "L" + (xc + 7) + " " + (F2.y1 + 22) + "L" + xc + " " + (F2.y1 + 9) + "Z",
+            fill: "var(--ink)"
+          })
+        );
+        br.appendChild(
+          svg(
+            "text",
+            { x: xc, y: F2.y1 + 55, class: "grad-cap", "text-anchor": "middle" },
+            "FLOOR"
+          )
+        );
+        vernSvg.appendChild(br);
+
+        vernSvg.appendChild(vernSun);
+
+        var crests = vernSvg.querySelectorAll(".crest, .crest-hi");
+        for (var i = 0; i < crests.length; i++) {
+          var L = crests[i].getTotalLength ? crests[i].getTotalLength() : 4000;
+          crests[i].style.setProperty("--len", L);
+        }
+      }
+
+      /* ================================================================== */
+      /* The sun overlay for a given day                                     */
+      /* ================================================================== */
+
+      /** Samples the sun's track around the crossing, in (azimuth, altitude). */
+      function sunTrack(i, fromMin, toMin) {
+        var base = crossMs(i);
+        var pts = [];
+        for (var t = fromMin; t <= toMin; t += 1) {
+          var s = sunPos(base + t * 60000);
+          pts.push({ t: t, az: s.az, alt: s.alt });
+        }
+        return pts;
+      }
+
+      /** Draws the track split into "behind the ridge" and "clear" runs. */
+      function drawTrack(layer, pts, xf, yf, inBox) {
+        var run = null;
+        var runBehind = null;
+        function flush(pathPts, behind) {
+          if (!pathPts || pathPts.length < 2) return;
+          var dd = "";
+          for (var k = 0; k < pathPts.length; k++) {
+            dd += (k ? "L" : "M") + xf(pathPts[k].az).toFixed(2) + " " + yf(pathPts[k].alt).toFixed(2);
+          }
+          layer.appendChild(
+            svg("path", { d: dd, class: behind ? "sun-path sun-path--behind" : "sun-path" })
+          );
+        }
+        for (var j = 0; j < pts.length; j++) {
+          var p = pts[j];
+          if (!inBox(p.az, p.alt)) {
+            flush(run, false); run = null;
+            flush(runBehind, true); runBehind = null;
+            continue;
+          }
+          var behind = p.alt < ridgeAt(p.az);
+          if (behind) {
+            flush(run, false); run = null;
+            if (!runBehind) runBehind = [];
+            runBehind.push(p);
+          } else {
+            flush(runBehind, true); runBehind = null;
+            if (!run) run = [];
+            run.push(p);
+          }
+        }
+        flush(run, false);
+        flush(runBehind, true);
+      }
+
+      /** Perpendicular minute ticks along the track. */
+      function drawTicks(layer, pts, xf, yf, inBox, every, len) {
+        for (var j = 1; j < pts.length - 1; j++) {
+          var p = pts[j];
+          if (p.t % every !== 0) continue;
+          if (!inBox(p.az, p.alt)) continue;
+          if (p.alt < ridgeAt(p.az)) continue;
+          var a = pts[j - 1], b = pts[j + 1];
+          var dx = xf(b.az) - xf(a.az), dy = yf(b.alt) - yf(a.alt);
+          var m = Math.hypot(dx, dy) || 1;
+          var nx = -dy / m, ny = dx / m;
+          layer.appendChild(
+            svg("line", {
+              x1: xf(p.az) - nx * len, y1: yf(p.alt) - ny * len,
+              x2: xf(p.az) + nx * len, y2: yf(p.alt) + ny * len,
+              class: "sun-tick"
+            })
+          );
+        }
+      }
+
+      function renderArcSun(i) {
+        arcSun.replaceChildren();
+        var az = P.az[i];
+        var pts = sunTrack(i, -34, 22);
+        var inBox = function (a, e) {
+          return a >= F1.a0 && a <= F1.a1 && e >= F1.e0 - 0.25 && e <= F1.e1;
+        };
+        drawTrack(arcSun, pts, x1of, y1of, inBox, false);
+        drawTicks(arcSun, pts, x1of, y1of, inBox, 5, 5);
+
+        if (az < F1.a0 || az > F1.a1) {
+          /* Off the surveyed plate — say so rather than draw a guess. */
+          var edge = az > F1.a1 ? F1.x1 - 4 : F1.x0 + 4;
+          var dir = az > F1.a1 ? 1 : -1;
+          var yy = F1.y0 + 120;
+          arcSun.appendChild(
+            svg("path", {
+              d: "M" + edge + " " + yy + "l" + -18 * dir + " " + -11 + "v22Z",
+              fill: "var(--verm)"
+            })
+          );
+          arcSun.appendChild(
+            svg(
+              "text",
+              {
+                x: edge - 26 * dir, y: yy + 5, class: "callout",
+                "text-anchor": dir > 0 ? "end" : "start"
+              },
+              fmtAz(az) + " — OFF PLATE"
+            )
+          );
+          return;
+        }
+
+        var cx = x1of(az);
+        var cy = y1of(ridgeAt(az) - SEMI);
+        arcSun.appendChild(svg("circle", { cx: cx, cy: cy, r: 9, class: "sun-disc" }));
+        arcSun.appendChild(svg("line", { x1: cx - 15, y1: cy, x2: cx + 15, y2: cy, class: "sun-cross" }));
+        arcSun.appendChild(svg("line", { x1: cx, y1: cy - 15, x2: cx, y2: cy + 15, class: "sun-cross" }));
+        /* Leader dropped into a fixed lane low in the engraved mass. */
+        var right = cx < 620;
+        var ty = F1.y1 - 42;
+        var tx = right ? cx + 22 : cx - 22;
+        if (ty - 14 > cy + 16) {
+          arcSun.appendChild(
+            svg("line", { x1: cx, y1: cy + 16, x2: cx, y2: ty - 14, stroke: "var(--verm)", "stroke-width": "1.3" })
+          );
+        }
+        arcSun.appendChild(
+          svg(
+            "text",
+            { x: tx, y: ty, class: "callout", "text-anchor": right ? "start" : "end" },
+            fmtTime(P.mi[i]) + " · " + fmtAz(az) + " T"
+          )
+        );
+        arcSun.appendChild(
+          svg(
+            "text",
+            { x: tx, y: ty + 19, class: "callout-sm", "text-anchor": right ? "start" : "end" },
+            "UPPER LIMB TANGENT · TRACK TICKED 5 MIN"
+          )
+        );
+      }
+
+      function renderVernSun(i) {
+        vernSun.replaceChildren();
+        var az = P.az[i];
+        var pts = sunTrack(i, -26, 16);
+        var inBox = function (a, e) {
+          return a >= F2.a0 && a <= F2.a1 && e >= F2.e0 - 0.4 && e <= F2.e1;
+        };
+        drawTrack(vernSun, pts, x2of, y2of, inBox, false);
+        drawTicks(vernSun, pts, x2of, y2of, inBox, 2, 7);
+
+        if (az < F2.a0 || az > F2.a1) {
+          var off = az > F2.a1 ? az - F2.a1 : F2.a0 - az;
+          var dir = az > F2.a1 ? 1 : -1;
+          var edge = dir > 0 ? F2.x1 - 6 : F2.x0 + 6;
+          var yy = F2.y0 + 34;
+          var anch = dir > 0 ? "end" : "start";
+          vernSun.appendChild(
+            svg("path", { d: "M" + edge + " " + yy + "l" + -20 * dir + " -12v24Z", fill: "var(--verm)" })
+          );
+          vernSun.appendChild(
+            svg("line", {
+              x1: edge - 20 * dir, y1: yy, x2: edge - 46 * dir, y2: yy,
+              stroke: "var(--verm)", "stroke-width": "1.6"
+            })
+          );
+          vernSun.appendChild(
+            svg(
+              "text",
+              { x: edge - 54 * dir, y: yy - 3, class: "callout", "text-anchor": anch },
+              "SUN " + off.toFixed(2) + "° " + (dir > 0 ? "SOUTH" : "NORTH") + " OF THIS FIELD"
+            )
+          );
+          vernSun.appendChild(
+            svg(
+              "text",
+              { x: edge - 54 * dir, y: yy + 17, class: "callout-sm", "text-anchor": anch },
+              "BEARING " + fmtAz(az) + " T · SEE THE ARC ABOVE"
+            )
+          );
+          return;
+        }
+
+        var r = SEMI * F2.upd;
+        var cx = x2of(az);
+        var cy = y2of(ridgeAt(az) - SEMI);
+        vernSun.appendChild(svg("circle", { cx: cx, cy: cy, r: r, class: "sun-disc" }));
+        vernSun.appendChild(svg("line", { x1: cx - r * 1.5, y1: cy, x2: cx + r * 1.5, y2: cy, class: "sun-cross" }));
+        vernSun.appendChild(svg("line", { x1: cx, y1: cy - r * 1.5, x2: cx, y2: cy + r * 1.5, class: "sun-cross" }));
+
+        /* Bearing index dropped to the vernier scale. */
+        vernSun.appendChild(
+          svg("line", { x1: cx, y1: cy, x2: cx, y2: F2.y1 + 26, stroke: "var(--verm)", "stroke-width": "1.6" })
+        );
+        vernSun.appendChild(
+          svg("path", { d: "M" + (cx - 8) + " " + (F2.y1 + 26) + "h16l-8 -13Z", fill: "var(--verm)" })
+        );
+        var anchor = cx > 820 ? "end" : "start";
+        vernSun.appendChild(
+          svg(
+            "text",
+            { x: cx + (anchor === "end" ? -12 : 12), y: F2.y0 + 26, class: "callout", "text-anchor": anchor },
+            fmtAz(az) + " T"
+          )
+        );
+        vernSun.appendChild(
+          svg(
+            "text",
+            { x: cx + (anchor === "end" ? -12 : 12), y: F2.y0 + 44, class: "callout-sm", "text-anchor": anchor },
+            fmtTime(P.mi[i]) + " · TICKS 2 MIN"
+          )
+        );
+      }
+
+      /* ================================================================== */
+      /* The dial cam — the year's alignment score, engraved                */
+      /* ================================================================== */
+      var camSvg = document.getElementById("svg-cam");
+      var camIndex;
+
+      function buildCam() {
+        var W = 1080, H = 104, base = 92, top = 14;
+        var yOf = function (s) { return base - (s / 100) * (base - top); };
+        var xOf = function (i) { return (i / (N - 1)) * W; };
+
+        var d = "";
+        for (var i = 0; i < N; i++) {
+          d += (i ? "L" : "M") + xOf(i).toFixed(2) + " " + yOf(P.sc[i]).toFixed(2);
+        }
+        camSvg.appendChild(
+          svg("path", {
+            d: d + "L" + W + " " + base + "L0 " + base + "Z",
+            fill: "rgba(58,42,10,0.2)"
+          })
+        );
+        camSvg.appendChild(
+          svg("path", {
+            d: d, fill: "none", stroke: "var(--ink)", "stroke-width": "2",
+            "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round"
+          })
+        );
+        camSvg.appendChild(
+          svg("line", {
+            x1: 0, y1: yOf(P.threshold), x2: W, y2: yOf(P.threshold),
+            stroke: "var(--verm)", "stroke-width": "1.2",
+            "stroke-dasharray": "6 5", "vector-effect": "non-scaling-stroke"
+          })
+        );
+        camSvg.appendChild(
+          svg("line", {
+            x1: 0, y1: base, x2: W, y2: base,
+            stroke: "var(--ink)", "stroke-width": "2", "vector-effect": "non-scaling-stroke"
+          })
+        );
+
+        /* Month ticks in the SVG, month labels in HTML (no text distortion). */
+        var months = document.getElementById("dial-months");
+        for (var j = 0; j < N; j++) {
+          var ds = dateAt(j);
+          if (ds.slice(8) !== "01") continue;
+          var x = xOf(j);
+          var isYear = ds.slice(5, 7) === "01";
+          camSvg.appendChild(
+            svg("line", {
+              x1: x, y1: base, x2: x, y2: base + (isYear ? 12 : 7),
+              stroke: isYear ? "var(--ink)" : "var(--ink-3)",
+              "stroke-width": isYear ? "2" : "1.2", "vector-effect": "non-scaling-stroke"
+            })
+          );
+          var sp = document.createElement("span");
+          sp.style.left = ((x / W) * 100).toFixed(3) + "%";
+          sp.setAttribute("data-major", isYear ? "1" : "0");
+          sp.textContent = isYear
+            ? ds.slice(0, 4)
+            : MON[+ds.slice(5, 7) - 1].toUpperCase();
+          months.appendChild(sp);
+        }
+
+        camIndex = svg("line", {
+          x1: 0, y1: 0, x2: 0, y2: base,
+          stroke: "var(--verm)", "stroke-width": "1.6", "vector-effect": "non-scaling-stroke"
+        });
+        camSvg.appendChild(camIndex);
+      }
+
+      /**
+       * The pinned elevation scale, in HTML so it survives the pane's pan and
+       * stays crisp at any field height. `yOf` maps a degree to viewBox units.
+       */
+      function buildAxis(id, vbHeight, from, to, stepDeg, yOf) {
+        var host = document.getElementById(id);
+        var cap = document.createElement("b");
+        cap.textContent = "ELEV °";
+        host.appendChild(cap);
+        for (var e = from; e <= to + 1e-9; e += stepDeg) {
+          var v = Math.round(e * 100) / 100;
+          var sp = document.createElement("span");
+          sp.style.top = ((yOf(v) / vbHeight) * 100).toFixed(3) + "%";
+          sp.textContent = v.toFixed(1);
+          host.appendChild(sp);
+        }
+      }
+
+      /** Drops month labels that would collide; year marks always survive. */
+      function layoutMonths() {
+        var months = document.getElementById("dial-months");
+        var w = months.clientWidth;
+        if (!w) return;
+        var kids = months.children;
+        var lastRight = -1e9;
+        for (var i = 0; i < kids.length; i++) {
+          var el = kids[i];
+          el.style.display = "";
+          var centre = (parseFloat(el.style.left) / 100) * w;
+          var half = el.offsetWidth / 2;
+          if (centre - half < lastRight + 8 && el.getAttribute("data-major") !== "1") {
+            el.style.display = "none";
+          } else {
+            lastRight = centre + half;
+          }
+        }
+      }
+
+      /** Puts a user-space x at the middle of a scrollable instrument pane. */
+      function centerPane(paneId, svgEl, xUser) {
+        var pane = document.getElementById(paneId);
+        if (!pane) return;
+        var w = svgEl.getBoundingClientRect().width;
+        if (w <= pane.clientWidth) return;
+        pane.scrollLeft = (xUser / 1080) * w - pane.clientWidth / 2;
+      }
+
+      function moveCamIndex(i) {
+        var x = (i / (N - 1)) * 1080;
+        camIndex.setAttribute("x1", x);
+        camIndex.setAttribute("x2", x);
+      }
+
+      /* ================================================================== */
+      /* Windows, best and backup                                            */
+      /* ================================================================== */
+      function windowFor(i) {
+        var d = dateAt(i);
+        for (var k = 0; k < P.windows.length; k++) {
+          var w = P.windows[k];
+          if (d >= w.firstDate && d <= w.lastDate) return { w: w, current: true };
+        }
+        for (var k2 = 0; k2 < P.windows.length; k2++) {
+          if (P.windows[k2].firstDate > d) return { w: P.windows[k2], current: false };
+        }
+        return null;
+      }
+
+      /** Every morning in a window, strongest alignment first. */
+      function windowMornings(w) {
+        var a = indexOfDate(w.firstDate);
+        var b = indexOfDate(w.lastDate);
+        var rows = [];
+        for (var i = a; i <= b; i++) {
+          rows.push({ i: i, date: dateAt(i), score: P.sc[i], az: P.az[i], min: P.mi[i] });
+        }
+        return rows;
+      }
+
+      /* ================================================================== */
+      /* Panels                                                             */
+      /* ================================================================== */
+      var elVerdict = document.getElementById("verdict");
+      var elReadout = document.getElementById("readout");
+      var elLogBody = document.getElementById("log-body");
+      var elLogCap = document.getElementById("log-caption");
+      var elLogNote = document.getElementById("log-note");
+      var elStatus = document.getElementById("dial-status");
+
+      function cell(label, value, sub, cls) {
+        var d = document.createElement("div");
+        d.className = "cell" + (cls ? " " + cls : "");
+        var dt = document.createElement("dt");
+        dt.textContent = label;
+        var dd = document.createElement("dd");
+        if (value instanceof Node) dd.appendChild(value);
+        else dd.textContent = value;
+        if (sub) {
+          var s = document.createElement("small");
+          s.textContent = sub;
+          dd.appendChild(s);
+        }
+        d.appendChild(dt);
+        d.appendChild(dd);
+        return d;
+      }
+
+      function gauge(score) {
+        var g = svg("svg", { class: "gauge", viewBox: "0 0 200 22", "aria-hidden": "true" });
+        g.appendChild(svg("line", { x1: 2, y1: 15, x2: 198, y2: 15, stroke: "var(--ink)", "stroke-width": "1.6" }));
+        for (var s = 0; s <= 100; s += 10) {
+          var x = 2 + (s / 100) * 196;
+          g.appendChild(
+            svg("line", {
+              x1: x, y1: 15, x2: x, y2: s % 50 === 0 ? 6 : 10,
+              stroke: s % 50 === 0 ? "var(--ink)" : "var(--ink-3)",
+              "stroke-width": s % 50 === 0 ? 1.6 : 1
+            })
+          );
+        }
+        var tx = 2 + (P.threshold / 100) * 196;
+        g.appendChild(svg("line", { x1: tx, y1: 2, x2: tx, y2: 15, stroke: "var(--verm)", "stroke-width": "1", "stroke-dasharray": "3 3" }));
+        var px = 2 + (Math.max(0, Math.min(100, score)) / 100) * 196;
+        g.appendChild(svg("path", { d: "M" + (px - 5) + " 22L" + (px + 5) + " 22L" + px + " 13Z", fill: "var(--verm)" }));
+        return g;
+      }
+
+      function renderReadout(i) {
+        var az = P.az[i];
+        var score = P.sc[i];
+        var offset = az - P.notch.azimuthCenter;
+        var side = offset >= 0 ? "south of floor" : "north of floor";
+
+        elReadout.replaceChildren(
+          cell("Morning", fmtDate(dateAt(i)), P.tz.replace("_", " "), null),
+          cell("Ridge clear", fmtTime(P.mi[i]), "upper limb, local time", null),
+          cell(
+            "Bearing",
+            fmtAz(az) + " T",
+            Math.abs(offset).toFixed(2) + "° " + side,
+            null
+          ),
+          (function () {
+            var c = cell("Alignment", score.toFixed(1) + " / 100", null, "cell--align");
+            c.querySelector("dd").appendChild(gauge(score));
+            var s = document.createElement("small");
+            s.textContent =
+              score >= P.threshold ? "at or above the 50 window threshold" : "below the 50 window threshold";
+            c.querySelector("dd").appendChild(s);
+            return c;
+          })(),
+          (function () {
+            var c = document.createElement("div");
+            c.className = "cell cell--sky";
+            var dt = document.createElement("dt");
+            dt.textContent = "Sky outlook";
+            var dd = document.createElement("dd");
+            var st = document.createElement("span");
+            st.className = "stamp";
+            st.textContent = "Not sampled";
+            dd.appendChild(st);
+            var s = document.createElement("small");
+            s.textContent =
+              "astronomy only on this plate — forecast and climatology are not wired up";
+            dd.appendChild(s);
+            c.appendChild(dt);
+            c.appendChild(dd);
+            return c;
+          })()
+        );
+      }
+
+      function renderVerdict(i) {
+        var res = windowFor(i);
+        var score = P.sc[i];
+        var d = fmtDate(dateAt(i));
+        var txt;
+        if (score >= P.threshold) {
+          txt =
+            "On " + d + " the sun comes up " +
+            (Math.abs(P.az[i] - P.notch.azimuthCenter) < 1 ? "dead in the notch" : "inside the notch") +
+            " at " + fmtTime(P.mi[i]) + ". ";
+          if (res && res.w) {
+            txt +=
+              dateAt(i) === res.w.peakDate
+                ? "Nothing in this window beats it."
+                : "Alignment peaks " + fmtDate(res.w.peakDate) + ".";
+          }
+        } else if (res && res.w) {
+          txt =
+            "Not " + d + ". The next mornings worth the alarm run " +
+            fmtShort(res.w.firstDate) + " to " + fmtShort(res.w.lastDate) +
+            ", peaking " + fmtDate(res.w.peakDate) + ".";
+        } else {
+          txt = "No alignment window falls inside this plate's span after " + d + ".";
+        }
+        elVerdict.textContent = txt;
+      }
+
+      function renderLog(i) {
+        var res = windowFor(i);
+        elLogBody.replaceChildren();
+        if (!res) {
+          elLogCap.textContent = "No window on the plate.";
+          elLogNote.textContent = "";
+          return;
+        }
+        var w = res.w;
+        var rows = windowMornings(w);
+        var ranked = rows.slice().sort(function (a, b) { return b.score - a.score; });
+        var best = ranked[0], backup = ranked[1];
+        var top = ranked.slice(0, 6).sort(function (a, b) { return a.i - b.i; });
+
+        elLogCap.textContent =
+          (res.current ? "Window under way — " : "Next window — ") +
+          fmtDate(w.firstDate) + " to " + fmtDate(w.lastDate) +
+          " · " + w.dayCount + " mornings at or above " + P.threshold + ".";
+        elLogNote.textContent =
+          "Six strongest mornings · ranked by alignment alone";
+
+        var cur = dateAt(i);
+        top.forEach(function (r) {
+          var tr = document.createElement("tr");
+          if (r.date === cur) tr.className = "is-current";
+
+          var td1 = document.createElement("td");
+          td1.textContent = fmtShort(r.date);
+          if (r.i === best.i) {
+            var f = document.createElement("span");
+            f.className = "flag";
+            f.textContent = "Best";
+            td1.appendChild(f);
+          } else if (backup && r.i === backup.i) {
+            var f2 = document.createElement("span");
+            f2.className = "flag flag--backup";
+            f2.textContent = "Backup";
+            td1.appendChild(f2);
+          }
+
+          var td2 = document.createElement("td");
+          td2.textContent = fmtTime(r.min);
+          var td3 = document.createElement("td");
+          td3.textContent = fmtAz(r.az);
+          var td4 = document.createElement("td");
+          td4.textContent = r.score.toFixed(1);
+          var td5 = document.createElement("td");
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "rowset";
+          b.textContent = "Set";
+          b.setAttribute("aria-label", "Set the dial to " + fmtDate(r.date));
+          b.addEventListener("click", function () { setIndex(r.i, true); });
+          td5.appendChild(b);
+
+          tr.append(td1, td2, td3, td4, td5);
+          elLogBody.appendChild(tr);
+        });
+      }
+
+      /* ================================================================== */
+      /* State                                                              */
+      /* ================================================================== */
+      var slider = document.getElementById("dial-slider");
+      var picker = document.getElementById("dial-date");
+      var idx = 0;
+      var pending = 0;
+
+      function paint() {
+        renderArcSun(idx);
+        renderVernSun(idx);
+        moveCamIndex(idx);
+        renderReadout(idx);
+        renderVerdict(idx);
+        renderLog(idx);
+        document.getElementById("knob-prev").disabled = idx === 0;
+        document.getElementById("knob-next").disabled = idx === N - 1;
+
+        /* The control names the morning it will jump to. */
+        var res = windowFor(idx);
+        var peak = document.getElementById("knob-peak");
+        if (res) {
+          peak.disabled = false;
+          peak.textContent = "Peak " + fmtShort(res.w.peakDate);
+          peak.setAttribute("aria-label", "Set the dial to the peak morning, " + fmtDate(res.w.peakDate));
+        } else {
+          peak.disabled = true;
+          peak.textContent = "Peak —";
+        }
+      }
+
+      function setIndex(next, announce) {
+        var clamped = Math.max(0, Math.min(N - 1, next));
+        if (next < 0) {
+          elStatus.textContent = "First date on the plate: " + fmtDate(P.start) + ".";
+        } else if (next > N - 1) {
+          elStatus.textContent = "Last date on the plate: " + fmtDate(P.end) + ".";
+        } else if (announce) {
+          elStatus.textContent = fmtDate(dateAt(clamped)) + " · bearing " +
+            fmtAz(P.az[clamped]) + " · alignment " + P.sc[clamped].toFixed(1) + ".";
+        }
+        idx = clamped;
+        slider.value = String(idx);
+        slider.setAttribute("aria-valuetext",
+          fmtDate(dateAt(idx)) + ", alignment " + P.sc[idx].toFixed(0) + " of 100");
+        picker.value = dateAt(idx);
+        if (pending) cancelAnimationFrame(pending);
+        pending = requestAnimationFrame(function () { pending = 0; paint(); });
+      }
+
+      /* ================================================================== */
+      /* Wiring                                                             */
+      /* ================================================================== */
+      buildArc();
+      buildVern();
+      buildCam();
+      buildAxis("axis-arc", 380, 0, 3, 1, y1of);
+      buildAxis("axis-vern", F2.y1 + 62, 0.5, 2, 0.5, y2of);
+
+      slider.max = String(N - 1);
+      picker.min = P.start;
+      picker.max = P.end;
+
+      slider.addEventListener("input", function () {
+        setIndex(Number(slider.value), false);
+      });
+      slider.addEventListener("keydown", function (e) {
+        var step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+        if (step !== undefined) {
+          e.preventDefault();
+          setIndex(idx + step, true);
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          setIndex(0, true);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          setIndex(N - 1, true);
+        }
+      });
+      document.getElementById("knob-prev").addEventListener("click", function () {
+        setIndex(idx - 1, true);
+      });
+      document.getElementById("knob-next").addEventListener("click", function () {
+        setIndex(idx + 1, true);
+      });
+      document.getElementById("knob-peak").addEventListener("click", function () {
+        var res = windowFor(idx);
+        if (res) setIndex(indexOfDate(res.w.peakDate), true);
+      });
+      picker.addEventListener("change", function () {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(picker.value)) {
+          picker.value = dateAt(idx);
+          return;
+        }
+        var want = indexOfDate(picker.value);
+        if (want < 0 || want > N - 1) {
+          var c = Math.max(0, Math.min(N - 1, want));
+          elStatus.textContent =
+            picker.value + " is outside the plate; showing " + fmtDate(dateAt(c)) + ".";
+          setIndex(c, false);
+          return;
+        }
+        setIndex(want, true);
+      });
+
+      document.getElementById("feed-link").textContent = FEED_URL;
+      document.getElementById("feed-link").setAttribute("href", FEED_URL);
+      document.getElementById("mark").textContent =
+        "Goat Hill · plate 01 · rev 2026.08 · terrain: AWS Terrarium · " +
+        P.el.length + " ridge samples @ 0.10°";
+
+      setIndex(0, false);
+
+      layoutMonths();
+      /* Panes open on the notch; after that the reader's own pan is theirs. */
+      centerPane("scroll-arc", arcSvg, x1of(P.notch.azimuthCenter));
+      centerPane("scroll-vern", vernSvg, x2of(P.notch.azimuthCenter));
+      var resizeTimer = 0;
+      window.addEventListener("resize", function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(layoutMonths, 150);
+      });
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(layoutMonths);
+      }
+
+      /* One authored moment: the instrument acquires, then goes mechanical. */
+      requestAnimationFrame(function () {
+        document.body.classList.add("acquired");
+        setTimeout(function () {
+          document.body.classList.add("settled");
+        }, 1700);
+      });
+    </script>
+  </body>
+</html>
