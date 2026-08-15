@@ -14,6 +14,10 @@
  * backup. Outside a window it says when the next one opens and points to the
  * calendar feed — and when upcoming window mornings sit inside the 10-day
  * forecast horizon, it carries live outlooks for them too (seam rule).
+ *
+ * Beside the mornings a verdict names, every payload carries `horizonDays`:
+ * one entry per remaining morning of the forecast horizon, window or not,
+ * because the scene animates whichever date the viewer is looking at (R4).
  */
 
 import {
@@ -104,6 +108,13 @@ export interface VerdictPayload {
   window: VerdictWindow | null;
   /** Coming mornings, chronological. Empty outside the seam. */
   mornings: VerdictMorning[];
+  /**
+   * Every remaining morning of the forecast horizon, chronological, window or
+   * not — what the scene animates the sky from on any date the viewer scrubs
+   * to (R4). Optional so a payload cached before this field existed still
+   * types (KTD7).
+   */
+  horizonDays?: VerdictMorning[];
   /** Best coming morning by alignment × clearness, or null. */
   bestDate: string | null;
   /** The stated fallback morning, or null. */
@@ -180,6 +191,31 @@ function isWithinHorizon(day: AlmanacDay, nowMs: number): boolean {
   );
 }
 
+/**
+ * The mornings the payload carries an outlook for regardless of any window
+ * (R4): today through the last day of the forecast horizon, kept to the ones
+ * the almanac covers whose published crossing still lies ahead of `now`.
+ */
+function horizonDays(
+  almanac: Almanac,
+  nowMs: number,
+  today: string,
+): AlmanacDay[] {
+  const lastDate = new Date(
+    Date.parse(`${today}T00:00:00Z`) + (FORECAST_HORIZON_DAYS - 1) * DAY_MS,
+  )
+    .toISOString()
+    .slice(0, 10);
+  const days: AlmanacDay[] = [];
+  for (const date of enumerateCalendarDates(today, lastDate)) {
+    const day = almanacDay(almanac, date);
+    if (!day) continue;
+    const crossing = crossingMs(day);
+    if (crossing !== null && crossing > nowMs) days.push(day);
+  }
+  return days;
+}
+
 function windowDays(almanac: Almanac, window: AlmanacWindow): AlmanacDay[] {
   const days: AlmanacDay[] = [];
   for (const date of enumerateCalendarDates(window.firstDate, window.lastDate)) {
@@ -226,17 +262,24 @@ export function selectMornings(almanac: Almanac, now: Date): Selection {
 }
 
 /**
- * Whether a verdict computed at `now` would consult the forecast at all —
- * lets the function shell skip the upstream call in the off-season. Pass
- * `selection` when the caller has already run `selectMornings` for this
- * instant; omitting it selects afresh.
+ * Whether a verdict computed at `now` would consult the forecast at all — lets
+ * the function shell skip the upstream call when no morning it covers could use
+ * one. Since every horizon morning now carries an outlook (R4), that only
+ * happens past the end of the almanac. Pass `selection` when the caller has
+ * already run `selectMornings` for this instant; omitting it selects afresh.
  */
 export function needsForecast(
   almanac: Almanac,
   now: Date,
   selection: Selection = selectMornings(almanac, now),
 ): boolean {
-  return selection.mornings.some((day) => isWithinHorizon(day, now.getTime()));
+  const nowMs = now.getTime();
+  return (
+    selection.mornings.some((day) => isWithinHorizon(day, nowMs)) ||
+    horizonDays(almanac, nowMs, zonedDateString(now, almanac.timeZone)).some(
+      (day) => isWithinHorizon(day, nowMs),
+    )
+  );
 }
 
 function laTime(instantMs: number, timeZone: string): string {
@@ -414,6 +457,9 @@ export function buildVerdict(input: VerdictInput): VerdictPayload {
     state: selection.state,
     window: selection.window ? toVerdictWindow(selection.window) : null,
     mornings,
+    horizonDays: horizonDays(almanac, nowMs, today).map((day) =>
+      toVerdictMorning(day, nowMs, forecast, timeZone),
+    ),
     bestDate,
     backupDate,
     recommendation,

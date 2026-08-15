@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { createVerdictHandler } from "../../netlify/functions/verdict.mts";
-import type { Almanac, AlmanacDay } from "./almanac.ts";
+import { zonedMidnightUtc, type Almanac, type AlmanacDay } from "./almanac.ts";
 import {
   CALENDAR_FEED_PATH,
   UNOBSTRUCTED_VIEW_CAVEAT,
   buildVerdict,
   canonicalDateParam,
   needsForecast,
+  selectMornings,
   timeLabelForScore,
 } from "./verdict.ts";
 import type { PointCloudSeries, SightlineForecast, SightlinePointId } from "./weather.ts";
@@ -116,6 +117,8 @@ const OVERCAST = (): { low: number; mid: number; high: number } => ({
 });
 
 const UNAVAILABLE: SightlineForecast = { status: "unavailable", points: {} };
+/** What the function shell passes when it skipped the upstream call. */
+const UNUSED_FORECAST: SightlineForecast = { status: "ok", points: {} };
 
 /** 2026-03-17 20:00 PDT — the evening before the 2026-03-18 morning. */
 const EVENING_BEFORE = new Date("2026-03-18T03:00:00Z");
@@ -282,6 +285,125 @@ describe("buildVerdict — outside a window (R7, seam rule, beyond-forecast)", (
       true,
     );
   });
+
+  it("R4: needsForecast is true for horizon mornings with no covered window", () => {
+    const almanac = marchAlmanac();
+    // 2026-03-26 13:00 PDT: the window is over and none is coming, but the
+    // next mornings still sit inside the forecast horizon.
+    const now = new Date("2026-03-26T20:00:00Z");
+    expect(selectMornings(almanac, now).mornings).toHaveLength(0);
+    expect(needsForecast(almanac, now)).toBe(true);
+  });
+});
+
+describe("buildVerdict — horizon days (R4)", () => {
+  it("covers every remaining horizon morning, not just the ones it names", () => {
+    const forecast = forecastWith(MARCH_10_UTC, 20, CLEAR);
+    const verdict = buildVerdict({
+      now: EVENING_BEFORE,
+      almanac: marchAlmanac(),
+      forecast,
+    });
+    // The verdict names at most five window mornings; the horizon runs past
+    // the window's last date (2026-03-25).
+    expect(verdict.mornings).toHaveLength(5);
+    expect(verdict.horizonDays?.map((day) => day.date)).toEqual([
+      "2026-03-18",
+      "2026-03-19",
+      "2026-03-20",
+      "2026-03-21",
+      "2026-03-22",
+      "2026-03-23",
+      "2026-03-24",
+      "2026-03-25",
+      "2026-03-26",
+    ]);
+    for (const day of verdict.horizonDays ?? []) {
+      expect(day.beyondForecast).toBe(false);
+      expect(day.outlook).not.toBeNull();
+    }
+  });
+
+  it("drops a morning whose crossing passed, and keeps outlooks null when the provider is down", () => {
+    // 2026-03-16T16:00Z = 09:00 PDT; that morning's 06:53 crossing is gone.
+    const now = new Date("2026-03-16T16:00:00Z");
+    const verdict = buildVerdict({
+      now,
+      almanac: marchAlmanac(),
+      forecast: UNAVAILABLE,
+    });
+    const dates = verdict.horizonDays?.map((day) => day.date);
+    expect(dates).not.toContain("2026-03-16");
+    expect(dates?.[0]).toBe("2026-03-17");
+    expect(dates).toHaveLength(9);
+    for (const day of verdict.horizonDays ?? []) {
+      expect(day.crossingUtc).not.toBeNull();
+      expect(day.outlook).toBeNull();
+    }
+  });
+
+  it("a date-anchored build carries the horizon with every outlook null", () => {
+    const almanac = marchAlmanac();
+    // What the function shell passes for a scrubbed date: that date's LA
+    // midnight, and a forecast with no points to sample.
+    const now = zonedMidnightUtc("2026-03-20", almanac.timeZone);
+    const verdict = buildVerdict({ now, almanac, forecast: UNUSED_FORECAST });
+    expect(verdict.today).toBe("2026-03-20");
+    expect(verdict.horizonDays).toHaveLength(10);
+    expect(verdict.horizonDays?.[0]?.date).toBe("2026-03-20");
+    expect(verdict.horizonDays?.at(-1)?.date).toBe("2026-03-29");
+    for (const day of verdict.horizonDays ?? []) {
+      expect(day.outlook).toBeNull();
+    }
+  });
+
+  it("agrees with the named mornings on a date that appears in both arrays", () => {
+    const clearDay = Date.UTC(2026, 2, 18);
+    const forecast = forecastWith(MARCH_10_UTC, 16, (t) =>
+      t >= clearDay && t < clearDay + DAY_MS ? CLEAR() : OVERCAST(),
+    );
+    const verdict = buildVerdict({
+      now: EVENING_BEFORE,
+      almanac: marchAlmanac(),
+      forecast,
+    });
+    const named = verdict.mornings.find((day) => day.date === "2026-03-18");
+    const horizon = verdict.horizonDays?.find((day) => day.date === "2026-03-18");
+    expect(horizon).toEqual(named);
+    expect(horizon?.outlook?.tier).toBe("clear-go");
+    expect(horizon?.outlook?.layers).toEqual({
+      lowPercent: 0,
+      midPercent: 0,
+      highPercent: 0,
+    });
+  });
+
+  it("skips horizon days the almanac does not cover", () => {
+    // 2026-03-29T00:00Z = 17:00 PDT on 2026-03-28; the horizon runs into
+    // April, which the synthetic almanac does not reach.
+    const now = new Date("2026-03-29T00:00:00Z");
+    const verdict = buildVerdict({
+      now,
+      almanac: marchAlmanac(),
+      forecast: UNAVAILABLE,
+    });
+    expect(verdict.horizonDays?.map((day) => day.date)).toEqual([
+      "2026-03-29",
+      "2026-03-30",
+      "2026-03-31",
+    ]);
+  });
+
+  it("carries an empty horizon when nothing ahead is covered", () => {
+    const now = new Date("2026-06-15T20:00:00Z");
+    const verdict = buildVerdict({
+      now,
+      almanac: marchAlmanac(),
+      forecast: UNAVAILABLE,
+    });
+    expect(verdict.state).toBe("no-window");
+    expect(verdict.horizonDays).toEqual([]);
+  });
 });
 
 describe("time labels (KTD9 score-0 wording)", () => {
@@ -385,6 +507,37 @@ describe("verdict function shell", () => {
     const payload = (await response.json()) as { state: string; caveat: string };
     expect(payload.state).toBe("in-window");
     expect(payload.caveat).toBe(UNOBSTRUCTED_VIEW_CAVEAT);
+  });
+
+  it("R4: the served JSON carries the horizon days and their cloud layers", async () => {
+    const handler = handlerWith(okUpstream());
+    const response = await handler(new Request("https://example.test/api/verdict"));
+    const payload = (await response.json()) as {
+      horizonDays?: {
+        date: string;
+        outlook: { layers?: Record<string, number> } | null;
+      }[];
+    };
+    // The upstream body covers 2026-03-18 onward; 2026-03-17's crossing has
+    // already passed at EVENING_BEFORE.
+    expect(payload.horizonDays?.map((day) => day.date)).toEqual([
+      "2026-03-18",
+      "2026-03-19",
+      "2026-03-20",
+      "2026-03-21",
+      "2026-03-22",
+      "2026-03-23",
+      "2026-03-24",
+      "2026-03-25",
+      "2026-03-26",
+    ]);
+    for (const day of payload.horizonDays ?? []) {
+      expect(day.outlook?.layers).toEqual({
+        lowPercent: 0,
+        midPercent: 0,
+        highPercent: 0,
+      });
+    }
   });
 
   it("R15: rejects malformed and out-of-range dates without any upstream call", async () => {

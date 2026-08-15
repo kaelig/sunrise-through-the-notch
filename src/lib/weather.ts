@@ -1,11 +1,13 @@
 /**
- * Open-Meteo sightline weather client (R4, R11, KTD7).
+ * Open-Meteo sightline weather client (R1, R4, R11, KTD7).
  *
  * One batched, keyless call fetches hourly cloud-cover layers for three points
  * along the line of sight — the viewpoint, the sightline midpoint, and the
  * ridge anchor — because any opaque layer anywhere along the path blocks the
  * view. Everything except `fetchSightlineForecast` is pure; the fetch itself
- * takes an injected `fetch` so tests and the function shell control I/O.
+ * takes an injected `fetch` so tests and the function shell control I/O. An
+ * outlook keeps the deciding point's layer sample, which is what the scene
+ * draws its sky from (R1).
  *
  * Hardening (plan U6): a hard ~3 s timeout with no retry, and every upstream
  * cloud value range-checked. A point with malformed data drops out of the
@@ -254,6 +256,12 @@ export interface MorningOutlook {
   coverage: OutlookCoverage;
   /** The point whose obscuration set the outlook (the worst one). */
   worstPointId: SightlinePointId;
+  /**
+   * That point's interpolated cloud layers at the crossing instant — what the
+   * scene draws the sky from (R1). Optional so a payload cached before this
+   * field existed still types (KTD7).
+   */
+  layers?: CloudSample;
 }
 
 /**
@@ -271,7 +279,11 @@ export function sightlineOutlook(
       ? SIGHTLINE_POINTS.map((point) => point.id)
       : ["viewpoint"];
 
-  let worst: { pointId: SightlinePointId; obscuration: number } | null = null;
+  let worst: {
+    pointId: SightlinePointId;
+    obscuration: number;
+    sample: CloudSample;
+  } | null = null;
   for (const pointId of pointIds) {
     const series = forecast.points[pointId];
     if (!series) return null;
@@ -279,7 +291,7 @@ export function sightlineOutlook(
     if (!sample) return null;
     const obscuration = obscurationPercent(sample);
     if (!worst || obscuration > worst.obscuration) {
-      worst = { pointId, obscuration };
+      worst = { pointId, obscuration, sample };
     }
   }
   if (!worst) return null;
@@ -291,5 +303,6 @@ export function sightlineOutlook(
     tier: tierForClearness(clearness),
     coverage: forecast.status === "ok" ? "full" : "partial",
     worstPointId: worst.pointId,
+    layers: worst.sample,
   };
 }

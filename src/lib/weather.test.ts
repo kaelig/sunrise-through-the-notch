@@ -264,6 +264,55 @@ describe("sightlineOutlook", () => {
     expect(outlook?.coverage).toBe("full");
   });
 
+  it("attaches the deciding point's interpolated layers (R1)", () => {
+    // Half past the hour, so the layers can only be right if they came from
+    // the interpolation rather than a raw hourly value.
+    const halfPast = START_MS + HOUR_MS + HOUR_MS / 2;
+    const forecast: SightlineForecast = {
+      status: "ok",
+      points: {
+        viewpoint: series("viewpoint", START_MS, 4, CLEAR),
+        midpoint: series("midpoint", START_MS, 4, () => ({ low: 5, mid: 5, high: 0 })),
+        ridge: series("ridge", START_MS, 4, (t) =>
+          t <= START_MS + HOUR_MS
+            ? { low: 20, mid: 10, high: 0 }
+            : { low: 60, mid: 30, high: 80 },
+        ),
+      },
+    };
+    const outlook = sightlineOutlook(forecast, halfPast);
+    expect(outlook?.worstPointId).toBe("ridge");
+    expect(outlook?.layers).toEqual({
+      lowPercent: 40,
+      midPercent: 20,
+      highPercent: 40,
+    });
+    // The layers are the ones the obscuration was computed from.
+    expect(obscurationPercent(outlook!.layers!)).toBe(outlook?.obscurationPercent);
+  });
+
+  it("takes layers from the viewpoint when it is the only judged point", () => {
+    const forecast: SightlineForecast = {
+      status: "partial",
+      points: {
+        viewpoint: series("viewpoint", START_MS, 4, () => ({
+          low: 12,
+          mid: 34,
+          high: 56,
+        })),
+        // A ridge series survived validation but partial coverage ignores it.
+        ridge: series("ridge", START_MS, 4, () => ({ low: 90, mid: 90, high: 90 })),
+      },
+    };
+    const outlook = sightlineOutlook(forecast, instant);
+    expect(outlook?.worstPointId).toBe("viewpoint");
+    expect(outlook?.layers).toEqual({
+      lowPercent: 12,
+      midPercent: 34,
+      highPercent: 56,
+    });
+  });
+
   it("falls back to a viewpoint-only outlook labeled partial", () => {
     const forecast: SightlineForecast = {
       status: "partial",
