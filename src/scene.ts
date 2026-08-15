@@ -108,6 +108,19 @@ const STREAK_MS = 900;
 /** Vertical relief exaggeration, stated in the colophon scale note. */
 export const RELIEF_EXAGGERATION = 1.6;
 
+/**
+ * The slice of `MediaQueryList` the scene uses. `addEventListener` is optional
+ * on purpose: a stub without it is a preference that simply never changes,
+ * which is exactly what a test asking for one fixed answer wants.
+ */
+export interface SceneMediaQuery {
+  matches: boolean;
+  addEventListener?(
+    type: "change",
+    listener: (event: { matches: boolean }) => void,
+  ): void;
+}
+
 export interface SceneOptions {
   profile: HorizonProfile;
   almanac: Almanac;
@@ -115,7 +128,7 @@ export interface SceneOptions {
   /** Receives the honest-scale sentence for the colophon. */
   scaleNote?: (text: string) => void;
   /** Injectable for tests; defaults to the window's matchMedia when present. */
-  matchMedia?: (query: string) => { matches: boolean };
+  matchMedia?: (query: string) => SceneMediaQuery;
   /** Injectable viewport for tests; defaults to the window's inner size. */
   viewport?: () => { width: number; height: number };
 }
@@ -124,8 +137,17 @@ export interface SceneView {
   /** Fixed background layers + the SVG scene, in stacking order. */
   layers: readonly HTMLElement[];
   svg: SVGSVGElement;
-  /** True when prefers-reduced-motion matched at construction. */
-  reducedMotion: boolean;
+  /**
+   * True while prefers-reduced-motion matches. Live, not a construction
+   * snapshot: an OS-level switch reaches the open page (R8).
+   */
+  readonly reducedMotion: boolean;
+  /**
+   * Subscribes to the reduced-motion preference. The listener is called once
+   * with the current state on subscription, then on every change — so a
+   * caller renders from it alone and never has to read the state twice.
+   */
+  onReducedMotionChange(listener: (reduced: boolean) => void): void;
   /** Renders the given almanac date (YYYY-MM-DD, must be within the span). */
   setDate(date: string): void;
   /** Moves the light: minutes relative to the published crossing (clamped). */
@@ -150,8 +172,9 @@ export interface SceneView {
   getSunAltitude(): number;
   /**
    * Stops or restarts the scene's ambient motion — cloud drift, star twinkle
-   * and shooting stars — leaving the light itself alone. Reduced motion is
-   * already permanently paused; this cannot un-pause it.
+   * and shooting stars — leaving the light itself alone. Reduced motion wins
+   * over it: while the preference is set the sky is still whatever this says,
+   * and this is the state the sky returns to when the preference lifts.
    */
   setAmbientPaused(paused: boolean): void;
   /** The current view mapping (for tests): degrees in frame and its center. */
@@ -222,8 +245,12 @@ export function createScene(options: SceneOptions): SceneView {
   const queryMedia =
     options.matchMedia ??
     (typeof matchMedia === "function" ? matchMedia : undefined);
-  const reducedMotion =
-    queryMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const motionQuery = queryMedia?.("(prefers-reduced-motion: reduce)");
+  /* R8: read at use time, never captured. The preference can flip under a
+     page that is already open, and every consumer below — stillness, the
+     streak scheduler, the frame ease, the entrance — has to follow it. */
+  let reducedMotion = motionQuery?.matches ?? false;
+  const reducedMotionListeners: ((reduced: boolean) => void)[] = [];
 
   /* ---------------------------------------------------------------- */
   /* DOM                                                               */
@@ -846,7 +873,24 @@ export function createScene(options: SceneOptions): SceneView {
     clearStreak();
   }
 
+  /**
+   * The preference changed while the page was open (R8). Ambient motion stops
+   * or resumes on the spot — resuming to whatever the pause control last
+   * asked for, which `ambientPaused` has been holding all along.
+   */
+  function setReducedMotion(reduced: boolean): void {
+    if (reduced === reducedMotion) return;
+    reducedMotion = reduced;
+    applyStillness();
+    if (ambientRuns()) scheduleStreak();
+    else suspendStreaks();
+    for (const listener of reducedMotionListeners) listener(reduced);
+  }
+
   applyStillness();
+  motionQuery?.addEventListener?.("change", (event) => {
+    setReducedMotion(event.matches);
+  });
   document.addEventListener("visibilitychange", () => {
     if (pageHidden()) suspendStreaks();
     else scheduleStreak();
@@ -882,7 +926,13 @@ export function createScene(options: SceneOptions): SceneView {
   return {
     layers: [sky, clouds, bloom, bloomCore, svg as unknown as HTMLElement],
     svg,
-    reducedMotion,
+    get reducedMotion(): boolean {
+      return reducedMotion;
+    },
+    onReducedMotionChange(listener: (reduced: boolean) => void): void {
+      reducedMotionListeners.push(listener);
+      listener(reducedMotion);
+    },
     setDate(date: string): void {
       currentDate = date;
       model = sunModelFor(date);
@@ -925,10 +975,21 @@ export function createScene(options: SceneOptions): SceneView {
     measure,
     draw,
     boot(onFrame: () => void): void {
-      if (reducedMotion) {
+      /** Ends the entrance: rest position, plus any weather that was waiting. */
+      const settle = (): void => {
         lightT = REST_LIGHT_T;
+        entering = false;
+        if (heldWeather) {
+          weather = heldWeather.sample;
+          heldWeather = null;
+          applyCloudCoverage();
+        }
         draw();
         onFrame();
+      };
+
+      if (reducedMotion) {
+        settle();
         return;
       }
       entering = true;
@@ -941,6 +1002,12 @@ export function createScene(options: SceneOptions): SceneView {
       // a deeper morning takes longer, it does not move faster.
       const DURATION = ((REST_LIGHT_T - from) / ENTRANCE_MIN_PER_SECOND) * 1000;
       const tick = (now: number): void => {
+        // R8: the preference can arrive mid-sweep. Land at rest rather than
+        // finish an animation the visitor has just asked not to see.
+        if (reducedMotion) {
+          settle();
+          return;
+        }
         const p = Math.min(
           1,
           Math.max(0, (now - start - ENTRANCE_DWELL_MS) / DURATION),
@@ -950,17 +1017,7 @@ export function createScene(options: SceneOptions): SceneView {
         draw();
         onFrame();
         if (p < 1) requestAnimationFrame(tick);
-        else {
-          lightT = REST_LIGHT_T;
-          entering = false;
-          if (heldWeather) {
-            weather = heldWeather.sample;
-            heldWeather = null;
-            applyCloudCoverage();
-          }
-          draw();
-          onFrame();
-        }
+        else settle();
       };
       requestAnimationFrame(tick);
     },

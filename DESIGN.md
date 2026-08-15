@@ -75,6 +75,15 @@ components:
     height: "44px"
   button-step-hover:
     backgroundColor: "color-mix(in oklab, {colors.ink} 12%, transparent)"
+  button-toggle-pressed:
+    backgroundColor: "color-mix(in oklab, {colors.amber} 9%, transparent)"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.sm}"
+    padding: "0 0.8rem"
+    height: "44px"
+  button-toggle-pressed-hover:
+    backgroundColor: "color-mix(in oklab, {colors.amber} 16%, transparent)"
   input-date:
     backgroundColor: "color-mix(in oklab, {colors.ink} 6%, transparent)"
     textColor: "{colors.ink}"
@@ -238,7 +247,8 @@ Lines carry the form language. Every rule is 1px in `--rule`; the meters are 2px
 - **Default:** First Light Ink on a 6% ink wash, hairline `--rule` border, 0 0.8rem padding, 0.86rem Inter with tabular numerals.
 - **Hover:** the wash goes to 12%. No movement, no shadow.
 - **Focus:** 2px amber ring, 3px offset.
-- **Variants:** there is one button style. `− day`, `+ day`, `Today` and `Best morning` all share it; nothing in the system has a filled primary button, because the amber accent is reserved for signal.
+- **Variants:** there is one button style. `− day`, `+ day`, `Today`, `Best morning` and the `Pause the sky` toggle all share it; nothing in the system has a filled primary button, because the amber accent is reserved for signal.
+- **Pressed (toggle only):** `Pause the sky` is the one button that holds a state, and it holds it in `aria-pressed` — its name never changes with it. Pressed, it takes the same 9% amber wash the currently scrubbed morning cell carries (16% on hover), because a stopped sky is a selection like any other. It is the last control in the jump row, and it leaves the page entirely under reduced motion, when there is nothing left to pause.
 
 ### Inputs
 
@@ -293,6 +303,8 @@ A full-viewport SVG over three fixed gradient layers, drawn from the site's own 
 - **The shooting stars** — one streak every 8–20 seconds, scheduled by `setTimeout` and never by a standing rAF loop, drawn in the field's own ink inside the same group so it fades with the dawn. The scheduler suspends while the tab is hidden and while the scene is ambient-paused, and any streak in flight is removed on the spot.
 
 Under `prefers-reduced-motion: reduce` the entrance is skipped entirely (the scene renders at rest and does not dwell), the frame ease jumps to 1 (instant), the cloud drift and the twinkle are switched off with an explicit `animation: none`, no streak is ever scheduled, and a global rule clamps every remaining transition and animation to 0.01ms.
+
+The preference is read at use time, never captured at construction: switching it on part-way through the entrance lands the light at rest on the next frame, and switching it off hands the sky back to the pause toggle's own state. Everything ambient — all three decks, the twinkle, the streaks — also stops from the `Pause the sky` toggle at the end of the jump row (WCAG 2.2.2), which hides itself while the preference is on, since a still sky has nothing to pause.
 
 ### Named Rules
 

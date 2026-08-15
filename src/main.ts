@@ -177,7 +177,15 @@ export function mountApp(root: HTMLElement): void {
       current,
     extraRail: lightRail.element,
     onDateChange: (date) => applyDate(date),
+    ambient: { onToggle: (paused) => scene.setAmbientPaused(paused) },
   });
+
+  // R8 (WCAG 2.2.2): the scene owns the reduced-motion query — it has to act
+  // on the preference whoever else is listening — and the toggle follows it.
+  // Nothing to pause while the sky is already still, so the control goes.
+  scene.onReducedMotionChange((reduced) =>
+    scrubber.setAmbientControlVisible(!reduced),
+  );
 
   // The page opens on the window's PEAK morning — the iconic frame, sun in
   // the V (THESIS). The Go-look verdict line directly below carries the

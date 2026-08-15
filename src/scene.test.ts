@@ -32,6 +32,7 @@ import {
   LIGHT_T_MIN,
   REST_LIGHT_T,
   createScene,
+  type SceneMediaQuery,
   type SceneView,
 } from "./scene.ts";
 
@@ -84,13 +85,41 @@ const observer: ObserverLocation = {
 };
 
 function makeScene(reducedMotion = false): SceneView {
+  return sceneWith({ matches: reducedMotion });
+}
+
+function sceneWith(query: SceneMediaQuery): SceneView {
   return createScene({
     profile,
     almanac,
     observer,
-    matchMedia: () => ({ matches: reducedMotion }),
+    matchMedia: () => query,
     viewport: () => ({ width: 1280, height: 800 }),
   });
+}
+
+/**
+ * A `MediaQueryList` stub that can be flipped mid-session, the way an OS-level
+ * reduced-motion switch flips under a page that is already open (R8).
+ */
+function liveQuery(initial = false): {
+  query: SceneMediaQuery;
+  set(matches: boolean): void;
+} {
+  const listeners: ((event: { matches: boolean }) => void)[] = [];
+  const query: SceneMediaQuery = {
+    matches: initial,
+    addEventListener(_type, listener) {
+      listeners.push(listener);
+    },
+  };
+  return {
+    query,
+    set(matches: boolean): void {
+      query.matches = matches;
+      for (const listener of listeners) listener({ matches });
+    },
+  };
 }
 
 function outlookOf(layers?: CloudSample): MorningOutlook {
@@ -561,6 +590,111 @@ describe("shooting stars (R6, R8, R10)", () => {
     } finally {
       vi.restoreAllMocks();
       vi.useRealTimers();
+    }
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* U5 scenario 2: reduced motion is live, not a construction snapshot  */
+/* ------------------------------------------------------------------ */
+
+/* R8: an OS-level reduced-motion switch has to take effect in the page that
+   is already open. The scene owns the media query, so its own behaviour —
+   stillness, the streak scheduler, the frame ease, the entrance — reads the
+   live state rather than a constant captured at construction, and anything
+   downstream (the pause control) subscribes. */
+
+describe("live reduced motion (R8)", () => {
+  it("stops ambient motion the moment it turns on, with no reload", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      const motion = liveQuery(false);
+      const scene = sceneWith(motion.query);
+      vi.advanceTimersByTime(14_000);
+      expect(streaks(scene)).toBe(1);
+      expect(scene.reducedMotion).toBe(false);
+
+      motion.set(true);
+      expect(scene.reducedMotion).toBe(true);
+      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(true);
+      expect(scene.svg.querySelector(".stars")!.classList.contains("stars--static")).toBe(true);
+      // The streak in flight goes, and no replacement is ever scheduled.
+      expect(streaks(scene)).toBe(0);
+      vi.advanceTimersByTime(300_000);
+      expect(streaks(scene)).toBe(0);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
+  it("hands motion back to the pause toggle's own state when it turns off", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      const motion = liveQuery(false);
+      const scene = sceneWith(motion.query);
+
+      // The visitor paused the sky, THEN reduced motion arrived and left.
+      scene.setAmbientPaused(true);
+      motion.set(true);
+      motion.set(false);
+      expect(scene.reducedMotion).toBe(false);
+      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(true);
+      vi.advanceTimersByTime(300_000);
+      expect(streaks(scene)).toBe(0);
+
+      // Lifting the pause is what starts it again.
+      scene.setAmbientPaused(false);
+      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(false);
+      vi.advanceTimersByTime(14_000);
+      expect(streaks(scene)).toBe(1);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports every change to its subscribers", () => {
+    const motion = liveQuery(false);
+    const scene = sceneWith(motion.query);
+    const seen: boolean[] = [];
+    scene.onReducedMotionChange((reduced) => seen.push(reduced));
+    // The first call is the current state, so a subscriber needs no second
+    // reading of its own to render correctly.
+    expect(seen).toEqual([false]);
+
+    motion.set(true);
+    motion.set(true); // no change, no notification
+    motion.set(false);
+    expect(seen).toEqual([false, true, false]);
+  });
+
+  it("lands the entrance at rest when reduced motion arrives mid-sweep", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback): number => {
+      frames.push(cb);
+      return frames.length;
+    });
+    try {
+      const motion = liveQuery(false);
+      const scene = sceneWith(motion.query);
+      const floor = scene.getLightBounds().min;
+      const start = performance.now();
+      scene.boot(() => undefined);
+
+      frames.shift()?.(start + 2000);
+      expect(scene.getLightT()).toBeGreaterThan(floor);
+      expect(scene.getLightT()).toBeLessThan(REST_LIGHT_T);
+
+      motion.set(true);
+      frames.shift()?.(start + 2100);
+      expect(scene.getLightT()).toBe(REST_LIGHT_T);
+      // The sweep is over: nothing is left asking for another frame.
+      expect(frames.length).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

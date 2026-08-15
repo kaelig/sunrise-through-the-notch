@@ -691,6 +691,15 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   filter: sepia(0.55) saturate(2.4) hue-rotate(-10deg);
   cursor: pointer;
 }
+/* R8, WCAG 2.2.2: the sky's pause toggle is the shared button. Pressed, it
+   carries the same 9% amber wash the currently scrubbed morning does — the
+   selection colour, spent on the control the hand is on. */
+.scrub-pause[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--amber) 9%, transparent);
+}
+.scrub-pause[aria-pressed="true"]:hover {
+  background: color-mix(in oklab, var(--amber) 16%, transparent);
+}
 
 /* ------------------------------------------------------------------ */
 /* The verdict panel: mornings grid + colophon on the land.             */
