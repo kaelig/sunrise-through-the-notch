@@ -111,6 +111,13 @@ export interface VerdictPanel {
   setScaleNote(text: string): void;
   /** The verdict's recommended morning (bestDate), once fetched; else null. */
   getRecommendedDate(): string | null;
+  /**
+   * The fetched morning for a date — the named mornings first, then the
+   * horizon days (U6: R1, R4). Null before the payload lands, in the
+   * astronomy-only state, or when the date is not covered; a stale payload
+   * without `horizonDays` simply narrows the search (KTD7).
+   */
+  getMorning(date: string): VerdictMorning | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -630,5 +637,9 @@ export function createVerdictPanel(options: VerdictPanelOptions): VerdictPanel {
       typeof payload?.bestDate === "string" && payload.bestDate !== ""
         ? payload.bestDate
         : null,
+    getMorning: (date) =>
+      payload?.mornings.find((m) => m.date === date) ??
+      payload?.horizonDays?.find((m) => m.date === date) ??
+      null,
   };
 }

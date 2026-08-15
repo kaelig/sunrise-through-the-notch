@@ -153,6 +153,9 @@ export function mountApp(root: HTMLElement): void {
   const applyDate = (date: string): void => {
     scene.setDate(date);
     panel.setDate(date);
+    // The sky only ever shows weather the verdict actually holds for this
+    // morning; every other date keeps the painted sky (R1, R3, R4).
+    scene.setWeather(panel.getMorning(date)?.outlook ?? null);
     const day = almanac.days.find((d) => d.date === date);
     lightRail.setContext({
       crossingUtc: day?.crossingUtc ?? null,
@@ -204,6 +207,11 @@ export function mountApp(root: HTMLElement): void {
   /* --- first render --------------------------------------------------- */
   applyDate(scrubber.getDate());
   lightRail.reflect(REST_LIGHT_T);
+
+  // The verdict lands after the first paint: re-apply the scrubbed morning so
+  // its outlook reaches the sky (U6) — without this, clouds never show on
+  // first load.
+  void panel.ready.then(() => applyDate(scrubber.getDate()));
 
   const remeasure = (): void => {
     scene.measure(land);

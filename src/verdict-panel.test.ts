@@ -416,6 +416,47 @@ describe("hostile strings", () => {
 });
 
 /* ------------------------------------------------------------------ */
+/* U6: the scrubbed date's morning, for the scene's weather (R1, R4)   */
+/* ------------------------------------------------------------------ */
+
+describe("getMorning (U6: R1, R4, KTD7)", () => {
+  it("finds a named window morning", async () => {
+    const panel = await mountPanel(okFetch(payload()));
+    expect(panel.getMorning("2026-03-16")?.score).toBe(96);
+  });
+
+  it("falls back to the horizon days", async () => {
+    const horizon = morning("2026-03-22", 12);
+    const panel = await mountPanel(okFetch(payload({ horizonDays: [horizon] })));
+    expect(panel.getMorning("2026-03-22")?.outlook?.clearnessPercent).toBe(82);
+  });
+
+  it("prefers the named morning when a date appears in both arrays", async () => {
+    const twin = morning("2026-03-16", 41);
+    const panel = await mountPanel(okFetch(payload({ horizonDays: [twin] })));
+    expect(panel.getMorning("2026-03-16")?.score).toBe(96);
+  });
+
+  it("returns null for a date the payload does not cover", async () => {
+    const panel = await mountPanel(
+      okFetch(payload({ horizonDays: [morning("2026-03-22", 12)] })),
+    );
+    expect(panel.getMorning("2027-01-01")).toBeNull();
+  });
+
+  it("tolerates a stale payload without horizonDays at all (AE4)", async () => {
+    const panel = await mountPanel(okFetch(payload()));
+    expect(panel.getMorning("2026-03-22")).toBeNull();
+  });
+
+  it("returns null for every date in the astronomy-only state", async () => {
+    const panel = await mountPanel(rejectedFetch);
+    expect(panel.getMorning("2026-03-16")).toBeNull();
+    expect(panel.getMorning("2026-09-23")).toBeNull();
+  });
+});
+
+/* ------------------------------------------------------------------ */
 /* Scenario 8: index.html meta contract                                */
 /* ------------------------------------------------------------------ */
 
