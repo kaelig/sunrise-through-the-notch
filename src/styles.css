@@ -297,8 +297,11 @@ a:hover {
 /*                                                                      */
 /* The twinkle animates a per-star WRAPPING GROUP, never the circle:    */
 /* the seeded opacity is a presentation attribute, and an author rule   */
-/* animating opacity would beat it and flatten 260 stars to one depth.  */
+/* animating opacity would beat it and flatten the field to one depth.  */
 /* Group × circle keeps the depth and adds the breath.                  */
+/*                                                                      */
+/* And the breath is barely there (R6): a sixth of the star's own light */
+/* over four to eight seconds. A real sky shimmers; it does not blink.  */
 /* ------------------------------------------------------------------ */
 .stars {
   opacity: var(--star-op);
@@ -316,7 +319,7 @@ a:hover {
     opacity: 1;
   }
   50% {
-    opacity: 0.42;
+    opacity: 0.84;
   }
 }
 .shooting-star {

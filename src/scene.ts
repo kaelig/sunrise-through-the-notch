@@ -99,6 +99,45 @@ const ENTRANCE_MIN_PER_SECOND = 45 / 2.7;
 /** How long the entrance holds in the dark before the light starts to rise. */
 const ENTRANCE_DWELL_MS = 900;
 
+/**
+ * The sky's own turn (R12): one rotation per sidereal day, degrees per minute.
+ * The whole field pivots on the north celestial pole — due north, at the
+ * observer's own latitude — so winding the light back toward night carries the
+ * stars down and to the left, and letting it run to dawn lifts them up and to
+ * the right, which is the way they really rise over an eastern ridge.
+ */
+export const SIDEREAL_DEG_PER_MIN = 0.2507;
+
+/** The visible field: the 260 stars U4 seeded, x and y both 0..1. */
+const FIELD_STARS = 260;
+/**
+ * How far past the frame the field reaches, in frame widths and sky heights.
+ * A turn is not a translation, but from a pivot this far out it is mostly one,
+ * and it runs down and to the left — so the sky that fills the frame at the
+ * floor started off the RIGHT edge and above the TOP, and the field has to
+ * hold it. `fieldTurn` pulls the pivot in until the deepest offset the morning
+ * reaches still lands inside these margins; without them a scrub to the floor
+ * would drag a bare corner into the frame.
+ */
+const FIELD_X_MIN = -0.06;
+const FIELD_X_MAX = 1.65;
+const FIELD_Y_MIN = -2.05;
+/** The margins carry the visible box's own density, so the sky never thins. */
+const MARGIN_STARS = Math.round(
+  FIELD_STARS * ((FIELD_X_MAX - FIELD_X_MIN) * (1 - FIELD_Y_MIN) - 1),
+);
+/** How many offsets down the rail the pivot clamp is solved against. */
+const TURN_SAMPLES = 16;
+
+/** The seeded field's shape, so the tests can check its coverage corner by corner. */
+export const STAR_FIELD = {
+  visible: FIELD_STARS,
+  total: FIELD_STARS + MARGIN_STARS,
+  xMin: FIELD_X_MIN,
+  xMax: FIELD_X_MAX,
+  yMin: FIELD_Y_MIN,
+} as const;
+
 /** Quietest and loudest gap between shooting stars, milliseconds. */
 const STREAK_GAP_MS = 8_000;
 const STREAK_JITTER_MS = 12_000;
@@ -219,19 +258,32 @@ function starField(): Star[] {
   };
   // Every star draws the same number of values from the stream whether it
   // twinkles or not, so the field is identical to the one before U4.
-  return Array.from({ length: 260 }, () => {
-    const star = {
-      x: rnd(),
-      y: rnd() ** 1.5,
-      r: 0.35 + rnd() ** 2.4 * 1.15,
-      o: 0.2 + rnd() * 0.8,
-    };
+  const star = (x: number, y: number): Star => {
+    const seeded = { x, y, r: 0.35 + rnd() ** 2.4 * 1.15, o: 0.2 + rnd() * 0.8 };
     const twinkle = rnd() < 0.25;
-    const period = 3 + rnd() * 4;
+    const period = 4 + rnd() * 4;
     // A negative delay starts each star mid-breath: the field is already
     // alive on the first frame instead of pulsing in unison from it.
-    return { ...star, twinkle, period, delay: -rnd() * period };
-  });
+    return { ...seeded, twinkle, period, delay: -rnd() * period };
+  };
+
+  const field = Array.from({ length: FIELD_STARS }, () =>
+    star(rnd(), rnd() ** 1.5),
+  );
+  /* R12: the sky the turn sweeps in from. These come off the END of the same
+     stream, so not one value the visible 260 drew has moved — and they are
+     laid out flat rather than pulled toward the zenith, because once the field
+     has turned there is no zenith left for that bias to mean anything. */
+  for (let i = 0; i < MARGIN_STARS; i += 1) {
+    let x = 0;
+    let y = 0;
+    do {
+      x = FIELD_X_MIN + rnd() * (FIELD_X_MAX - FIELD_X_MIN);
+      y = FIELD_Y_MIN + rnd() * (1 - FIELD_Y_MIN);
+    } while (x >= 0 && x <= 1 && y >= 0);
+    field.push(star(x, y));
+  }
+  return field;
 }
 
 export function createScene(options: SceneOptions): SceneView {
@@ -410,7 +462,7 @@ export function createScene(options: SceneOptions): SceneView {
   /* R6: the twinkle rides on a wrapping group, never on the circle. The
      seeded opacity is a presentation attribute, which loses the cascade to
      any author rule — animating the circle's own opacity would erase the
-     field's depth and leave 260 stars at one brightness. Multiplying a group
+     field's depth and leave the whole field at one brightness. A group
      opacity by it keeps every star as near or as far as the seed made it.
      Positions are addressed through this array rather than stars.children,
      which the wrappers and the shooting stars both perturb. */
@@ -524,6 +576,10 @@ export function createScene(options: SceneOptions): SceneView {
   let ridgeY = 0;
   /** The altitude the last frame was painted from (R7's testable claim). */
   let sunAltitude = PAINTED_FLOOR_ALT;
+  /** The frame the star positions were last written for; they answer to it alone. */
+  let starFrame = { width: 0, skyHeight: 0 };
+  /** The turn the field is under (R12), which a streak has to be placed inside. */
+  let starTurn = { angle: 0, x: 0, y: 0 };
 
   /** The morning's cloud layers, or null for "no live forecast" (R3). */
   let weather: CloudSample | null = null;
@@ -591,6 +647,105 @@ export function createScene(options: SceneOptions): SceneView {
   /* ---------------------------------------------------------------- */
 
   const rootStyle = (): CSSStyleDeclaration => document.documentElement.style;
+
+  /**
+   * Where the star field turns, and by how much (R12).
+   *
+   * The pole's own projection is exact and useless as a pivot: at a telephoto
+   * span it lands tens of thousands of pixels off the frame, and a turn about
+   * a point that far is almost pure translation — the field would slide clean
+   * off the sky long before the rail reached the floor. So the DIRECTION is
+   * kept exactly true, and only the distance is brought in: as far out as the
+   * seeded margins can carry, and no further. What that buys is an arc with a
+   * believable curve to it, still opening off the upper left, still turning at
+   * the sidereal rate, on a field that never runs out of stars.
+   */
+  function fieldTurn(
+    width: number,
+    height: number,
+    skyHeight: number,
+    poleX: number,
+    poleY: number,
+  ): { angle: number; x: number; y: number } {
+    const cx = width / 2;
+    const cy = height / 2;
+    const angle = -SIDEREAL_DEG_PER_MIN * lightT;
+    const dx = poleX - cx;
+    const dy = poleY - cy;
+    const away = Math.hypot(dx, dy);
+    if (away < 1) return { angle, x: cx, y: cy };
+    const ux = dx / away;
+    const uy = dy / away;
+
+    /* Winding the turn back off a corner of the frame says where in the field
+       that corner is drawing its stars from, and — this is what makes the
+       clamp solvable rather than guessed — that point travels in a straight
+       line as the pivot slides out along its own direction. So every corner,
+       at every offset the rail reaches, is one pair of linear bounds on how
+       far out the pivot may sit, and the answer is just the tightest of them.
+       Both ends bind: too close and the field swings its own bottom edge up
+       into frame, too far and the turn drags the margins off the top right. */
+    let nearest = 0;
+    let furthest = away;
+    const bound = (at: number, slide: number, low: number, high: number): void => {
+      if (Math.abs(slide) < 1e-9) return;
+      const toLow = (low - at) / slide;
+      const toHigh = (high - at) / slide;
+      nearest = Math.max(nearest, Math.min(toLow, toHigh));
+      furthest = Math.min(furthest, Math.max(toLow, toHigh));
+    };
+
+    for (let sample = 0; sample <= TURN_SAMPLES; sample += 1) {
+      // Only the dark half of the rail: past −3.5° the field's opacity is zero
+      // and there is no sky left to bare.
+      const back =
+        (SIDEREAL_DEG_PER_MIN * lightFloor * (1 - sample / TURN_SAMPLES) * Math.PI) /
+        180;
+      const cos = Math.cos(back);
+      const sin = Math.sin(back);
+      const slideX = ux - (ux * cos - uy * sin);
+      const slideY = uy - (ux * sin + uy * cos);
+      for (const [x, y] of [
+        [0, 0],
+        [width, 0],
+        [0, skyHeight],
+        [width, skyHeight],
+      ] as const) {
+        const qx = x - cx;
+        const qy = y - cy;
+        // Solved to a pixel inside the field, so rounding the transform on the
+        // way out to the attribute cannot tip a corner over the edge.
+        bound(
+          cx + qx * cos - qy * sin,
+          slideX,
+          FIELD_X_MIN * width + 1,
+          FIELD_X_MAX * width - 1,
+        );
+        bound(
+          cy + qx * sin + qy * cos,
+          slideY,
+          FIELD_Y_MIN * skyHeight + 1,
+          skyHeight - 1,
+        );
+      }
+    }
+
+    const pivot = Math.max(nearest, Math.min(furthest, away));
+    return { angle, x: cx + ux * pivot, y: cy + uy * pivot };
+  }
+
+  /** A point in the frame, read in the turned field's own coordinates. */
+  function intoField(x: number, y: number): { x: number; y: number } {
+    const radians = (-starTurn.angle * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    const dx = x - starTurn.x;
+    const dy = y - starTurn.y;
+    return {
+      x: starTurn.x + dx * cos - dy * sin,
+      y: starTurn.y + dx * sin + dy * cos,
+    };
+  }
 
   function draw(): void {
     const { width: w, height: h } = viewport();
@@ -736,13 +891,30 @@ export function createScene(options: SceneOptions): SceneView {
     haze.setAttribute("transform", "translate(0 -7)");
 
     /* --- stars ------------------------------------------------------ */
-    for (let i = 0; i < STARS.length; i += 1) {
-      const s = STARS[i];
-      const node = starNodes[i];
-      if (!s || !node) continue;
-      node.setAttribute("cx", (s.x * w).toFixed(1));
-      node.setAttribute("cy", (s.y * ridgeY * 0.94).toFixed(1));
+    // R12: the sky turns with the light. The north celestial pole projects
+    // through the same X and Y as everything else in frame — due north, at the
+    // observer's own latitude — and on this east-facing view that lands well
+    // off the upper left corner. One rotation on the group about it is the
+    // whole effect: a scrub reads as the sky turning rather than the stars
+    // sliding, and the streaks and the field's dawn fade both come along.
+    const skyHeight = ridgeY * 0.94;
+    if (w !== starFrame.width || skyHeight !== starFrame.skyHeight) {
+      // Positions answer to the frame alone, so they are written once a size
+      // and then left alone: moving the light only ever changes the turn.
+      starFrame = { width: w, skyHeight };
+      for (let i = 0; i < STARS.length; i += 1) {
+        const s = STARS[i];
+        const node = starNodes[i];
+        if (!s || !node) continue;
+        node.setAttribute("cx", (s.x * w).toFixed(1));
+        node.setAttribute("cy", (s.y * skyHeight).toFixed(1));
+      }
     }
+    starTurn = fieldTurn(w, h, skyHeight, X(0), Y(observer.latitude));
+    stars.setAttribute(
+      "transform",
+      `rotate(${starTurn.angle.toFixed(3)} ${starTurn.x.toFixed(1)} ${starTurn.y.toFixed(1)})`,
+    );
 
     /* --- honest labels ---------------------------------------------- */
     options.scaleNote?.(
@@ -815,11 +987,16 @@ export function createScene(options: SceneOptions): SceneView {
     const dx = (Math.random() < 0.5 ? -1 : 1) * length * 0.88;
     const dy = length * 0.48;
 
+    // R12: the streak rides inside the field, so the patch of sky it is meant
+    // to cross is picked in the frame and then wound back into the field's own
+    // coordinates — otherwise a deep offset would fling it out of the frame
+    // altogether, on exactly the mornings the stars are brightest.
+    const from = intoField(x, y);
     const line = svgElement("line", "shooting-star");
-    line.setAttribute("x1", x.toFixed(1));
-    line.setAttribute("y1", y.toFixed(1));
-    line.setAttribute("x2", (x + dx).toFixed(1));
-    line.setAttribute("y2", (y + dy).toFixed(1));
+    line.setAttribute("x1", from.x.toFixed(1));
+    line.setAttribute("y1", from.y.toFixed(1));
+    line.setAttribute("x2", (from.x + dx).toFixed(1));
+    line.setAttribute("y2", (from.y + dy).toFixed(1));
     // Inside g.stars, so a streak fades with the dawn exactly as the field
     // does; invisible until the animation gives it its one pass.
     line.setAttribute("opacity", "0");

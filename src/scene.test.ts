@@ -17,6 +17,12 @@
  * palette (R7, KTD8), a twinkle that never flattens the field's seeded depth,
  * and shooting stars that are scheduled — never a persistent rAF — and stop
  * dead under reduced motion, a hidden tab, or an ambient pause (R6, R8, R10).
+ *
+ * U7 turns that field with the light (R12): the sky pivots on the north
+ * celestial pole at the sidereal rate, which is positional state and not
+ * ambient motion, so it follows the rail under reduced motion and through a
+ * pause. The turn has to hold two guarantees at once — never bare a corner of
+ * the sky, and never move a value of the 260 stars U4 seeded.
  */
 
 import { readFileSync } from "node:fs";
@@ -31,6 +37,8 @@ import {
   LIGHT_T_MAX,
   LIGHT_T_MIN,
   REST_LIGHT_T,
+  SIDEREAL_DEG_PER_MIN,
+  STAR_FIELD,
   createScene,
   type SceneMediaQuery,
   type SceneView,
@@ -456,11 +464,13 @@ describe("twinkle (R6, R8)", () => {
 
   it("animates a seeded subset without flattening the field's depth", () => {
     const scene = makeScene();
-    expect(scene.svg.querySelectorAll("circle.star").length).toBe(260);
+    expect(scene.svg.querySelectorAll("circle.star").length).toBe(STAR_FIELD.total);
 
+    // Still about a quarter of the field, margins and all: the visible sky
+    // has to breathe the same however far the light has turned it.
     const groups = twinklers(scene);
-    expect(groups.length).toBeGreaterThan(30);
-    expect(groups.length).toBeLessThan(120);
+    expect(groups.length / STAR_FIELD.total).toBeGreaterThan(0.15);
+    expect(groups.length / STAR_FIELD.total).toBeLessThan(0.35);
 
     // The seeded opacity stays on the circle; the group carries the motion,
     // so a twinkling star is still as near or as far as the seed made it.
@@ -696,5 +706,233 @@ describe("live reduced motion (R8)", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* U7: the sky turns with the light (R12), and the twinkle quietens    */
+/* ------------------------------------------------------------------ */
+
+interface Turn {
+  angle: number;
+  x: number;
+  y: number;
+}
+
+/** The rotation the star group is carrying this frame. */
+function starTurn(scene: SceneView): Turn {
+  const attr = scene.svg.querySelector(".stars")?.getAttribute("transform") ?? "";
+  const parsed = /^rotate\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\)$/.exec(attr);
+  if (!parsed) throw new Error(`the star field carries no rotation: "${attr}"`);
+  return { angle: Number(parsed[1]), x: Number(parsed[2]), y: Number(parsed[3]) };
+}
+
+/** Where a point lands once the turn is applied to it. */
+function turned(turn: Turn, x: number, y: number): { x: number; y: number } {
+  const radians = (turn.angle * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const dx = x - turn.x;
+  const dy = y - turn.y;
+  return { x: turn.x + dx * cos - dy * sin, y: turn.y + dx * sin + dy * cos };
+}
+
+function sceneSized(width: number, height: number): SceneView {
+  return createScene({
+    profile,
+    almanac,
+    observer,
+    matchMedia: () => ({ matches: false }),
+    viewport: () => ({ width, height }),
+  });
+}
+
+/** The star band: the top 94% of the sky, above the measured ridge line. */
+const skyHeightOf = (width: number, height: number): number =>
+  Math.round(height * (width >= 900 ? 0.53 : 0.58)) * 0.94;
+
+describe("sidereal rotation (R12)", () => {
+  it("turns the field at the sidereal rate, anchored on the crossing", () => {
+    const scene = makeScene();
+    for (const t of [REST_LIGHT_T, 0, -20, -60]) {
+      scene.setLightT(t);
+      scene.draw();
+      expect(starTurn(scene).angle).toBeCloseTo(
+        -SIDEREAL_DEG_PER_MIN * scene.getLightT(),
+        2,
+      );
+    }
+  });
+
+  it("pivots off the upper left and lifts the field up and to the right", () => {
+    const scene = makeScene();
+    const floor = scene.getLightBounds().min;
+
+    scene.setLightT(floor);
+    scene.draw();
+    const night = starTurn(scene);
+    // Due north at the observer's latitude: off the top left of an
+    // east-facing frame, on both axes.
+    expect(night.x).toBeLessThan(0);
+    expect(night.y).toBeLessThan(0);
+    const before = turned(night, 640, 400);
+
+    scene.setLightT(0);
+    scene.draw();
+    const dawn = starTurn(scene);
+    const after = turned(dawn, 640, 400);
+
+    // Counter-clockwise on screen as the light climbs: stars near the eastern
+    // horizon rise, they do not set.
+    expect(dawn.angle).toBeLessThan(night.angle);
+    expect(after.x).toBeGreaterThan(before.x);
+    expect(after.y).toBeLessThan(before.y);
+  });
+
+  it("does not drift while the light stands still", () => {
+    const scene = makeScene();
+    scene.setLightT(-40);
+    scene.draw();
+    const first = scene.svg.querySelector(".stars")?.getAttribute("transform");
+    for (let again = 0; again < 5; again += 1) scene.draw();
+    expect(scene.svg.querySelector(".stars")?.getAttribute("transform")).toBe(first);
+  });
+
+  it("follows the rail under reduced motion and through a pause (R8, R12)", () => {
+    const scene = makeScene(true);
+    scene.setAmbientPaused(true);
+    scene.setLightT(-50);
+    scene.draw();
+    const night = starTurn(scene).angle;
+
+    scene.setLightT(0);
+    scene.draw();
+    // Positional state, not ambient motion: the sky still turns with the
+    // light, and only the breath is switched off.
+    expect(starTurn(scene).angle).toBeLessThan(night);
+    expect(scene.svg.querySelector(".stars")?.classList.contains("stars--static")).toBe(
+      true,
+    );
+  });
+
+  it("never bares a corner of the sky while the stars are out", () => {
+    for (const [width, height] of [
+      [1280, 800],
+      [390, 844],
+      [1920, 1080],
+    ] as const) {
+      const scene = sceneSized(width, height);
+      const skyH = skyHeightOf(width, height);
+      const { min, max } = scene.getLightBounds();
+      for (let t = min; t <= max; t += 1) {
+        scene.setLightT(t);
+        scene.draw();
+        // Past −3.5° the field's opacity is zero: there is no sky left to
+        // bare, and the rail's bright end is allowed to run off the field.
+        if (scene.getSunAltitude() > -3.5) continue;
+        const back = starTurn(scene);
+        back.angle = -back.angle;
+        for (const [cx, cy] of [
+          [0, 0],
+          [width, 0],
+          [0, skyH],
+          [width, skyH],
+        ] as const) {
+          // Wind the turn back: where in the seeded field this corner of the
+          // frame is drawing its stars from.
+          const source = turned(back, cx, cy);
+          expect(source.x / width).toBeGreaterThanOrEqual(STAR_FIELD.xMin);
+          expect(source.x / width).toBeLessThanOrEqual(STAR_FIELD.xMax);
+          expect(source.y / skyH).toBeGreaterThanOrEqual(STAR_FIELD.yMin);
+          expect(source.y / skyH).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+  });
+
+  it("leaves the 260 stars U4 seeded exactly where they were", () => {
+    let seed = 20260923;
+    const rnd = (): number => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    const seeded = Array.from({ length: STAR_FIELD.visible }, () => {
+      const star = {
+        x: rnd(),
+        y: rnd() ** 1.5,
+        r: 0.35 + rnd() ** 2.4 * 1.15,
+        o: 0.2 + rnd() * 0.8,
+      };
+      rnd(); // twinkle
+      rnd(); // period
+      rnd(); // delay
+      return star;
+    });
+
+    const scene = makeScene();
+    scene.draw();
+    const circles = [...scene.svg.querySelectorAll<SVGCircleElement>("circle.star")];
+    expect(circles.length).toBe(STAR_FIELD.total);
+    expect(STAR_FIELD.total).toBeGreaterThan(STAR_FIELD.visible);
+
+    const skyH = skyHeightOf(1280, 800);
+    seeded.forEach((star, index) => {
+      const node = circles[index];
+      expect(node?.getAttribute("r")).toBe(star.r.toFixed(2));
+      expect(node?.getAttribute("opacity")).toBe(star.o.toFixed(2));
+      expect(node?.getAttribute("cx")).toBe((star.x * 1280).toFixed(1));
+      expect(node?.getAttribute("cy")).toBe((star.y * skyH).toFixed(1));
+    });
+  });
+
+  it("keeps the margin stars at the visible field's own density", () => {
+    const scene = makeScene();
+    scene.draw();
+    const circles = [...scene.svg.querySelectorAll<SVGCircleElement>("circle.star")];
+    const margins = circles.slice(STAR_FIELD.visible);
+    const area =
+      (STAR_FIELD.xMax - STAR_FIELD.xMin) * (1 - STAR_FIELD.yMin) - 1;
+    expect(margins.length / area).toBeCloseTo(STAR_FIELD.visible, -1);
+
+    // And none of them in the visible box, or the sky would crowd at rest.
+    const inside = margins.filter((node) => {
+      const x = Number(node.getAttribute("cx")) / 1280;
+      const y = Number(node.getAttribute("cy")) / skyHeightOf(1280, 800);
+      return x >= 0 && x <= 1 && y >= 0;
+    });
+    expect(inside).toEqual([]);
+  });
+});
+
+describe("quiet twinkle (R6)", () => {
+  /** The named keyframes block, braces and all. */
+  function keyframes(name: string): string {
+    const at = css.indexOf(`@keyframes ${name}`);
+    if (at < 0) throw new Error(`no @keyframes ${name} in the stylesheet`);
+    let depth = 0;
+    for (let i = css.indexOf("{", at); i < css.length; i += 1) {
+      if (css[i] === "{") depth += 1;
+      else if (css[i] === "}" && (depth -= 1) === 0) return css.slice(at, i + 1);
+    }
+    throw new Error(`unterminated @keyframes ${name}`);
+  }
+
+  it("breathes barely at all — no keyframe below 0.8", () => {
+    const dips = [...keyframes("star-twinkle").matchAll(/opacity:\s*([\d.]+)/g)].map(
+      (match) => Number(match[1]),
+    );
+    expect(dips.length).toBeGreaterThan(1);
+    expect(Math.min(...dips)).toBeGreaterThanOrEqual(0.8);
+    expect(Math.max(...dips)).toBe(1);
+  });
+
+  it("breathes slowly: every star on a 4-8 second cycle", () => {
+    const scene = makeScene();
+    const cycles = [...scene.svg.querySelectorAll<SVGGElement>("g.star-tw")].map(
+      (group) => Number.parseFloat(group.style.getPropertyValue("--tw-dur")),
+    );
+    expect(cycles.length).toBeGreaterThan(0);
+    expect(Math.min(...cycles)).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...cycles)).toBeLessThanOrEqual(8);
   });
 });
