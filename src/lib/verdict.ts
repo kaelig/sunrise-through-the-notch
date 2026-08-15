@@ -27,6 +27,7 @@ import {
   dateAtNoonUtc,
   enumerateCalendarDates,
   nextWindowAfter,
+  shiftCalendarDate,
   windowContaining,
   zonedDateString,
   type Almanac,
@@ -191,6 +192,16 @@ function isWithinHorizon(day: AlmanacDay, nowMs: number): boolean {
   );
 }
 
+/** Every almanac morning from `first` to `last` inclusive; gaps are skipped. */
+function daysBetween(almanac: Almanac, first: string, last: string): AlmanacDay[] {
+  const days: AlmanacDay[] = [];
+  for (const date of enumerateCalendarDates(first, last)) {
+    const day = almanacDay(almanac, date);
+    if (day) days.push(day);
+  }
+  return days;
+}
+
 /**
  * The mornings the payload carries an outlook for regardless of any window
  * (R4): today through the last day of the forecast horizon, kept to the ones
@@ -201,28 +212,15 @@ function horizonDays(
   nowMs: number,
   today: string,
 ): AlmanacDay[] {
-  const lastDate = new Date(
-    Date.parse(`${today}T00:00:00Z`) + (FORECAST_HORIZON_DAYS - 1) * DAY_MS,
-  )
-    .toISOString()
-    .slice(0, 10);
-  const days: AlmanacDay[] = [];
-  for (const date of enumerateCalendarDates(today, lastDate)) {
-    const day = almanacDay(almanac, date);
-    if (!day) continue;
+  const lastDate = shiftCalendarDate(today, FORECAST_HORIZON_DAYS - 1);
+  return daysBetween(almanac, today, lastDate).filter((day) => {
     const crossing = crossingMs(day);
-    if (crossing !== null && crossing > nowMs) days.push(day);
-  }
-  return days;
+    return crossing !== null && crossing > nowMs;
+  });
 }
 
 function windowDays(almanac: Almanac, window: AlmanacWindow): AlmanacDay[] {
-  const days: AlmanacDay[] = [];
-  for (const date of enumerateCalendarDates(window.firstDate, window.lastDate)) {
-    const day = almanacDay(almanac, date);
-    if (day) days.push(day);
-  }
-  return days;
+  return daysBetween(almanac, window.firstDate, window.lastDate);
 }
 
 /** Which mornings a verdict at `now` covers, and under which state. */
@@ -428,6 +426,9 @@ export function buildVerdict(input: VerdictInput): VerdictPayload {
   const mornings = selection.mornings.map((day) =>
     toVerdictMorning(day, nowMs, forecast, timeZone),
   );
+  // In-window mornings are horizon mornings too, and both lists are built from
+  // the same three inputs: derive each shared date once and carry it twice.
+  const byDate = new Map(mornings.map((morning) => [morning.date, morning]));
 
   let bestDate: string | null = null;
   let backupDate: string | null = null;
@@ -457,8 +458,9 @@ export function buildVerdict(input: VerdictInput): VerdictPayload {
     state: selection.state,
     window: selection.window ? toVerdictWindow(selection.window) : null,
     mornings,
-    horizonDays: horizonDays(almanac, nowMs, today).map((day) =>
-      toVerdictMorning(day, nowMs, forecast, timeZone),
+    horizonDays: horizonDays(almanac, nowMs, today).map(
+      (day) =>
+        byDate.get(day.date) ?? toVerdictMorning(day, nowMs, forecast, timeZone),
     ),
     bestDate,
     backupDate,

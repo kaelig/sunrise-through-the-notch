@@ -19,6 +19,7 @@ import {
   CLOUD_BAND_SLOTS,
   CLOUD_PUFF_SEED,
   cloudBands,
+  cloudCoverage,
   cloudPuffs,
   starTransmittance,
   sunTransmittance,
@@ -153,6 +154,38 @@ describe("cloudBands (R1, KTD4)", () => {
       const mid = Math.round(((slot.top + slot.bottom) / 2) * 4);
       expect(reach).toContain(mid);
     }
+  });
+});
+
+describe("cloudCoverage (R1)", () => {
+  it("is the same coverage the bands paint, for any sky", () => {
+    // The scene reads coverage without any stops to hand — it decides how many
+    // puffs a deck draws between frames. That reading has to be the band's own.
+    const samples = [
+      CLEAR,
+      SOLID,
+      sample(60, 90, 40),
+      sample(100, 100, 0),
+      ...SWEEP.flatMap((percent) =>
+        CLOUD_BAND_IDS.map((id) => onLayer(id, percent)),
+      ),
+    ];
+    for (const each of samples) {
+      const cover = cloudCoverage(each);
+      for (const stops of [DAY_STOPS, skyStopsAt(-12)]) {
+        for (const id of CLOUD_BAND_IDS) {
+          expect(cover[id]).toBe(cloudBands(each, stops)[id].coverage);
+        }
+      }
+    }
+  });
+
+  it("clamps a nonsense percentage the way the bands do", () => {
+    expect(cloudCoverage(sample(-20, 150, 50))).toStrictEqual({
+      low: 0,
+      mid: 1,
+      high: 0.5,
+    });
   });
 });
 

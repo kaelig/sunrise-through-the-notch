@@ -27,6 +27,7 @@
  * re-checks the ink. A cap that fails there is lowered here.
  */
 
+import { lcg } from "./rng.ts";
 import { mixHex } from "./sky-palette.ts";
 import type { CloudSample } from "./weather.ts";
 
@@ -113,12 +114,27 @@ function stopAt(stops: readonly string[], index: number): string {
   return stop;
 }
 
+/**
+ * How much of each band's slot the forecast fills, 0..1 — the one place a
+ * percentage becomes a fraction. The scene reads this directly to decide how
+ * many puffs a deck draws, which is coverage's only other consumer; `band`
+ * below takes the same numbers, so the two can never drift apart.
+ */
+export function cloudCoverage(
+  sample: CloudSample,
+): Readonly<Record<CloudBandId, number>> {
+  return {
+    high: fraction(sample.highPercent),
+    mid: fraction(sample.midPercent),
+    low: fraction(sample.lowPercent),
+  };
+}
+
 function band(
   id: CloudBandId,
-  percent: number,
+  cover: number,
   stops: readonly string[],
 ): CloudBand {
-  const cover = fraction(percent);
   const recipe = TINT_RECIPES[id];
   return {
     id,
@@ -135,10 +151,11 @@ function band(
  * the scene is painting right now, zenith first (KTD4).
  */
 export function cloudBands(sample: CloudSample, stops: readonly string[]): CloudBandSet {
+  const cover = cloudCoverage(sample);
   return {
-    high: band("high", sample.highPercent, stops),
-    mid: band("mid", sample.midPercent, stops),
-    low: band("low", sample.lowPercent, stops),
+    high: band("high", cover.high, stops),
+    mid: band("mid", cover.mid, stops),
+    low: band("low", cover.low, stops),
   };
 }
 
@@ -223,11 +240,7 @@ const PUFF_SHAPES: Readonly<
  * ever reshuffling the sky.
  */
 export function cloudPuffs(seed: number = CLOUD_PUFF_SEED): CloudPuffField {
-  let state = seed;
-  const rnd = (): number => {
-    state = (state * 1664525 + 1013904223) % 4294967296;
-    return state / 4294967296;
-  };
+  const rnd = lcg(seed);
   const between = ([lo, hi]: [number, number]): number => lo + rnd() * (hi - lo);
   const puffsFor = (id: CloudBandId): CloudPuff[] => {
     const shape = PUFF_SHAPES[id];

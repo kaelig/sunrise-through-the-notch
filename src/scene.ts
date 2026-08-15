@@ -45,6 +45,7 @@ import {
   CLOUD_BAND_IDS,
   CLOUD_BAND_SLOTS,
   cloudBands,
+  cloudCoverage,
   cloudPuffs,
   starTransmittance,
   sunTransmittance,
@@ -52,6 +53,7 @@ import {
   type CloudBandId,
 } from "./lib/cloud-sky.ts";
 import { horizonElevationAt, type HorizonProfile } from "./lib/horizon.ts";
+import { lcg } from "./lib/rng.ts";
 import {
   bloomAt,
   skyStopsAt,
@@ -86,6 +88,14 @@ export const REST_LIGHT_T = 2;
  */
 export const LIGHT_T_MIN = -45;
 export const LIGHT_T_MAX = 15;
+
+/**
+ * The rail's one clamp: the ceiling is fixed, the floor belongs to the morning
+ * (R7, KTD8). Shared with the rail itself so a light position can never be
+ * legal in the scene and out of range on the control, or the other way round.
+ */
+export const clampLightT = (t: number, floor: number): number =>
+  Math.max(floor, Math.min(LIGHT_T_MAX, t));
 
 /** Sun altitude at which the star field is fully out (see draw's --star-op). */
 const STAR_SATURATION_ALT = -11;
@@ -232,6 +242,12 @@ export interface SceneView {
 interface SunModel {
   /** Sun center az/alt `t` minutes from the published crossing. */
   at(t: number): { az: number; alt: number };
+  /**
+   * Degrees of altitude the sun gains in the minute after the crossing — a
+   * constant of the date, so it is sampled once here rather than by every
+   * frame that needs the track's slope.
+   */
+  altRatePerMin: number;
   hasCrossing: boolean;
   crossingUtc: string | null;
 }
@@ -251,13 +267,10 @@ interface Star {
 
 /** Deterministic star field in normalised coordinates; resize is free. */
 function starField(): Star[] {
-  let seed = 20260923;
-  const rnd = (): number => {
-    seed = (seed * 1664525 + 1013904223) % 4294967296;
-    return seed / 4294967296;
-  };
+  const rnd = lcg(20260923);
   // Every star draws the same number of values from the stream whether it
-  // twinkles or not, so the field is identical to the one before U4.
+  // twinkles or not, so a star's seeded position and depth never depend on
+  // whether it twinkles.
   const star = (x: number, y: number): Star => {
     const seeded = { x, y, r: 0.35 + rnd() ** 2.4 * 1.15, o: 0.2 + rnd() * 0.8 };
     const twinkle = rnd() < 0.25;
@@ -356,7 +369,7 @@ export function createScene(options: SceneOptions): SceneView {
     );
     band.append(drift);
     clouds.append(band);
-    return { id, element: band, puffs, total: field.length };
+    return { id, puffs, total: field.length };
   });
 
   const bloom = document.createElement("div");
@@ -509,6 +522,8 @@ export function createScene(options: SceneOptions): SceneView {
       return {
         hasCrossing: false,
         crossingUtc: null,
+        // A frozen sun: it gains nothing, and nothing reads the rate anyway.
+        altRatePerMin: 0,
         at: () => ({ az: notch.azimuthCenter, alt: PAINTED_FLOOR_ALT }),
       };
     }
@@ -516,17 +531,19 @@ export function createScene(options: SceneOptions): SceneView {
     const p0 = sunPosition(crossing, observer);
     const az0 = day.crossingAzimuthDeg;
     const alt0 = ridgeElevation(az0) - SUN_DIAMETER_DEG / 2;
+    const at = (t: number): { az: number; alt: number } => {
+      if (t === 0) return { az: az0, alt: alt0 };
+      const p = sunPosition(new Date(crossing.getTime() + t * 60_000), observer);
+      return {
+        az: az0 + (p.azimuthDeg - p0.azimuthDeg),
+        alt: alt0 + (p.altitudeDeg - p0.altitudeDeg),
+      };
+    };
     return {
       hasCrossing: true,
       crossingUtc: day.crossingUtc,
-      at: (t: number) => {
-        if (t === 0) return { az: az0, alt: alt0 };
-        const p = sunPosition(new Date(crossing.getTime() + t * 60_000), observer);
-        return {
-          az: az0 + (p.azimuthDeg - p0.azimuthDeg),
-          alt: alt0 + (p.altitudeDeg - p0.altitudeDeg),
-        };
-      },
+      at,
+      altRatePerMin: at(1).alt - at(0).alt,
     };
   }
 
@@ -586,8 +603,10 @@ export function createScene(options: SceneOptions): SceneView {
   /** Weather that arrived mid-entrance, waiting for the light to rest (R10). */
   let heldWeather: { sample: CloudSample | null } | null = null;
   let entering = false;
-  /** The stops of the last frame, so coverage can be read between frames. */
-  let lastStops: readonly string[] = skyStopsAt(-12);
+  /** The tint each band was last written with, so a still light writes nothing. */
+  const lastTint: Partial<Record<CloudBandId, string>> = {};
+  /** The star field's opacity this frame; the CSS default until the first draw. */
+  let starOpacity = 1;
 
   /**
    * How much of each deck is drawn. Coverage is the forecast's alone, so this
@@ -595,11 +614,9 @@ export function createScene(options: SceneOptions): SceneView {
    * (draw) but never adds or removes one.
    */
   function applyCloudCoverage(): void {
-    const bands = weather ? cloudBands(weather, lastStops) : null;
+    const cover = weather ? cloudCoverage(weather) : null;
     for (const deck of cloudDecks) {
-      const visible = bands
-        ? visiblePuffCount(bands[deck.id].coverage, deck.total)
-        : 0;
+      const visible = cover ? visiblePuffCount(cover[deck.id], deck.total) : 0;
       deck.puffs.forEach((puff, index) => {
         puff.style.setProperty("--cp-on", index % deck.total < visible ? "1" : "0");
       });
@@ -778,14 +795,18 @@ export function createScene(options: SceneOptions): SceneView {
     const hSun = model.hasCrossing ? sun.alt : PAINTED_FLOOR_ALT;
     sunAltitude = hSun;
     const stops = skyStopsAt(hSun);
-    lastStops = stops;
     const bands = weather ? cloudBands(weather, stops) : null;
     const sunThrough = weather ? sunTransmittance(weather) : 1;
     const starsThrough = weather ? starTransmittance(weather) : 1;
-    for (const { id } of cloudDecks) {
+    for (const id of CLOUD_BAND_IDS) {
       const band = bands?.[id];
       rootStyle().setProperty(`--cloud-${id}-op`, (band?.opacity ?? 0).toFixed(3));
-      if (band) rootStyle().setProperty(`--cloud-${id}-tint`, band.tint);
+      // A tint only moves when the sky's own stops do, and the light stands
+      // still between most frames: skip the write rather than restyle for it.
+      if (band && lastTint[id] !== band.tint) {
+        rootStyle().setProperty(`--cloud-${id}-tint`, band.tint);
+        lastTint[id] = band.tint;
+      }
     }
 
     /* --- terrain --------------------------------------------------- */
@@ -819,14 +840,13 @@ export function createScene(options: SceneOptions): SceneView {
 
       // The track runs from ~150px under the ridge (dashed, read as "behind
       // the mountain") to well up into the sky.
-      const rise = model.at(1);
       const rest = model.at(0);
-      const dAltPerMin = rise.alt - rest.alt;
       const tLow = Math.max(
         lightFloor + 1,
-        (lowest - 150 / pxPerAlt - rest.alt) / dAltPerMin,
+        (lowest - 150 / pxPerAlt - rest.alt) / model.altRatePerMin,
       );
-      const a = model.at(Math.min(tLow, lightT));
+      // The bright end of the track is the sun itself: already computed above.
+      const a = tLow < lightT ? model.at(tLow) : sun;
       const b = model.at(lightT + 52);
       const track = `M${X(a.az).toFixed(1)} ${Y(a.alt).toFixed(1)}L${X(b.az).toFixed(1)} ${Y(b.alt).toFixed(1)}`;
       trackFull.setAttribute("d", track);
@@ -861,10 +881,11 @@ export function createScene(options: SceneOptions): SceneView {
     );
     rootStyle().setProperty("--sun-x", `${((sunX / w) * 100).toFixed(2)}%`);
     rootStyle().setProperty("--ridge-y", `${ridgeY.toFixed(0)}px`);
-    rootStyle().setProperty(
-      "--star-op",
-      ((1 - smoothstep(STAR_SATURATION_ALT, -3.5, hSun)) * starsThrough).toFixed(3),
-    );
+    starOpacity = (1 - smoothstep(STAR_SATURATION_ALT, -3.5, hSun)) * starsThrough;
+    rootStyle().setProperty("--star-op", starOpacity.toFixed(3));
+    // R10: a field at zero opacity is not a field. Marking it out switches the
+    // twinkle off outright, so the browser animates nothing the eye could see.
+    stars.classList.toggle("stars--out", starOpacity === 0);
 
     // The rim: brightest where the sun is about to break, and only there.
     const rimW = Math.max(80, span * pxPerAz * 0.14);
@@ -1035,7 +1056,9 @@ export function createScene(options: SceneOptions): SceneView {
     nextStreak = setTimeout(
       () => {
         nextStreak = null;
-        fireStreak();
+        // A streak inside a faded-out field is work nobody can see. The chain
+        // keeps its cadence regardless, so they resume when the field does.
+        if (starOpacity > 0) fireStreak();
         scheduleStreak();
       },
       STREAK_GAP_MS + Math.random() * STREAK_JITTER_MS,
@@ -1111,22 +1134,29 @@ export function createScene(options: SceneOptions): SceneView {
       listener(reducedMotion);
     },
     setDate(date: string): void {
-      currentDate = date;
-      model = sunModelFor(date);
-      lightFloor = lightFloorFor(model);
+      // The model and the floor are the date's alone; re-deriving them for the
+      // date already selected costs a floor search and answers the same.
+      if (date !== currentDate) {
+        currentDate = date;
+        model = sunModelFor(date);
+        lightFloor = lightFloorFor(model);
+      }
       // A morning that does not reach as far back as the last one cannot be
       // left holding its predecessor's position.
-      lightT = Math.max(lightFloor, Math.min(LIGHT_T_MAX, lightT));
+      lightT = clampLightT(lightT, lightFloor);
       schedule();
     },
     setLightT(t: number): void {
-      lightT = Math.max(lightFloor, Math.min(LIGHT_T_MAX, t));
+      lightT = clampLightT(t, lightFloor);
       schedule();
     },
     setWeather(outlook: MorningOutlook | null): void {
       // KTD7: an outlook with no layers carries no weather, so it is the same
       // as having none. Never guess what the sky was doing.
       const sample = outlook?.layers ?? null;
+      // The same sample twice is the same sky: re-applying it would rewrite
+      // every puff and ask for a frame that would paint exactly this one.
+      if (!entering && sample === weather) return;
       if (entering) {
         // R10: the entrance is the one authored moment. Clouds do not fade in
         // over it; they are waiting when the light arrives.

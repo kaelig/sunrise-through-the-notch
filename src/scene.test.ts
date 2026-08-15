@@ -96,13 +96,16 @@ function makeScene(reducedMotion = false): SceneView {
   return sceneWith({ matches: reducedMotion });
 }
 
-function sceneWith(query: SceneMediaQuery): SceneView {
+function sceneWith(
+  query: SceneMediaQuery,
+  viewport = { width: 1280, height: 800 },
+): SceneView {
   return createScene({
     profile,
     almanac,
     observer,
     matchMedia: () => query,
-    viewport: () => ({ width: 1280, height: 800 }),
+    viewport: () => viewport,
   });
 }
 
@@ -157,7 +160,7 @@ const prop = (name: string): string =>
 const num = (name: string): number => Number(prop(name));
 
 function cloudsRoot(scene: SceneView): HTMLElement {
-  const layer = scene.layers[1];
+  const layer = scene.layers.find((each) => each.classList.contains("clouds"));
   if (!layer) throw new Error("the scene has no cloud layer");
   return layer;
 }
@@ -494,6 +497,22 @@ describe("twinkle (R6, R8)", () => {
     expect(new Set(timings).size).toBeGreaterThan(10);
   });
 
+  it("marks the field out once the dawn has faded it to nothing", () => {
+    const stars = (scene: SceneView): DOMTokenList =>
+      scene.svg.querySelector(".stars")!.classList;
+    const scene = makeScene();
+    scene.draw();
+    // At rest the light stands two minutes past the crossing: nothing left to
+    // breathe, so the twinkle is switched off rather than animated invisibly.
+    expect(num("--star-op")).toBe(0);
+    expect(stars(scene).contains("stars--out")).toBe(true);
+
+    scene.setLightT(scene.getLightBounds().min);
+    scene.draw();
+    expect(num("--star-op")).toBeGreaterThan(0);
+    expect(stars(scene).contains("stars--out")).toBe(false);
+  });
+
   it("marks the field static under reduced motion", () => {
     expect(makeScene(true).svg.querySelector(".stars")!.classList.contains("stars--static")).toBe(true);
     expect(makeScene(false).svg.querySelector(".stars")!.classList.contains("stars--static")).toBe(false);
@@ -737,16 +756,6 @@ function turned(turn: Turn, x: number, y: number): { x: number; y: number } {
   return { x: turn.x + dx * cos - dy * sin, y: turn.y + dx * sin + dy * cos };
 }
 
-function sceneSized(width: number, height: number): SceneView {
-  return createScene({
-    profile,
-    almanac,
-    observer,
-    matchMedia: () => ({ matches: false }),
-    viewport: () => ({ width, height }),
-  });
-}
-
 /** The star band: the top 94% of the sky, above the measured ridge line. */
 const skyHeightOf = (width: number, height: number): number =>
   Math.round(height * (width >= 900 ? 0.53 : 0.58)) * 0.94;
@@ -821,7 +830,7 @@ describe("sidereal rotation (R12)", () => {
       [390, 844],
       [1920, 1080],
     ] as const) {
-      const scene = sceneSized(width, height);
+      const scene = sceneWith({ matches: false }, { width, height });
       const skyH = skyHeightOf(width, height);
       const { min, max } = scene.getLightBounds();
       for (let t = min; t <= max; t += 1) {

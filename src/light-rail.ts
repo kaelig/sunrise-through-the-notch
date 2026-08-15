@@ -11,7 +11,7 @@
  * hands it over with the crossing (R7, KTD8).
  */
 
-import { LIGHT_T_MAX, LIGHT_T_MIN, REST_LIGHT_T } from "./scene.ts";
+import { LIGHT_T_MAX, LIGHT_T_MIN, REST_LIGHT_T, clampLightT } from "./scene.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -90,7 +90,9 @@ export function createLightRail(options: LightRailOptions): LightRail {
     const floor = context.lightTMin;
     // A morning that reaches less far back than the last one cannot leave the
     // thumb outside its own track.
-    const t = Math.max(floor, Math.min(LIGHT_T_MAX, Math.round(current)));
+    // Round first: the rail's steps are whole minutes, and the clamp is the
+    // scene's own, so the thumb can never sit where the light may not go.
+    const t = clampLightT(Math.round(current), floor);
     slider.min = String(floor);
     slider.value = String(t);
     const rel =

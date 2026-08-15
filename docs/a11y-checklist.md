@@ -86,8 +86,19 @@ stops it.
       ink on that wash is scanned by axe in the paused state in BOTH schemes
       ("axe WCAG 2.2 AA, sky paused, light/dark scheme"), passing 2026-08-15.
 - [x] The light itself — the entrance and the light rail — is deliberately
-      NOT covered by the toggle: it is under 5 seconds and visitor-driven, so
-      2.2.2 does not apply to it. The toggle stops only what loops.
+      NOT covered by the toggle, on two different grounds. The rail is
+      visitor-driven: it moves only while a hand is on it. The entrance is
+      not: it auto-starts on load and runs about 5.5 seconds on the window
+      peaks the page opens on (a 900 ms dwell in the dark, then a ~4.6 s
+      rise), reaching about 7.3 seconds on the deepest morning in the
+      almanac's five years. It does not loop, and user input does not
+      interrupt it — moving the light rail mid-entrance is overwritten by the
+      next frame of the sweep, so it must rest on 2.2.2's exception for
+      motion that is essential: this is the page's single authored loading
+      moment, the one time the sky is shown coming up rather than scrubbed
+      to. Under `prefers-reduced-motion` it is skipped outright (the light
+      renders at rest), and the preference arriving mid-sweep ends it on the
+      spot. The toggle stops everything that loops.
 - [x] **Reduced motion needs no reload.** Flipping the OS-level
       `prefers-reduced-motion` switch under an open page stills the sky on the
       spot and removes the pause toggle (nothing left to pause); flipping it

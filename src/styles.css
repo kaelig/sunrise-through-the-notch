@@ -52,6 +52,9 @@
   --cloud-high-tint: #131c33;
   --cloud-mid-tint: #131c33;
   --cloud-low-tint: #131c33;
+  /* KTD5: a coverage change cross-fades, and the floor is 300ms — below it a
+     date scrub reads as a strobe rather than as weather arriving. */
+  --cloud-fade: 420ms;
 
   --pad: clamp(1.15rem, 3.6vw, 3rem);
   --rule: color-mix(in oklab, var(--ink-land) 22%, transparent);
@@ -205,7 +208,7 @@ a:hover {
   height: calc(var(--cb-span) * var(--ridge-y));
   overflow: hidden;
   /* KTD5: a coverage change cross-fades. Scrubbing dates must never strobe. */
-  transition: opacity 420ms linear;
+  transition: opacity var(--cloud-fade) linear;
   /* The slot bounds the ink so the contrast guard's one-band-at-a-time proof
      holds; the mask keeps that bound from reading as a cut edge. */
   mask-image: linear-gradient(
@@ -261,12 +264,12 @@ a:hover {
   margin-left: calc(var(--cp-r) * var(--cp-stretch) * -100vw);
   margin-top: calc(var(--cp-r) * -100vw);
   opacity: calc(var(--cp-on) * var(--cp-weight));
-  transition: opacity 420ms linear;
+  transition: opacity var(--cloud-fade) linear;
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, var(--cb-tint) 100%, transparent) 0%,
+    var(--cb-tint) 0%,
     color-mix(in srgb, var(--cb-tint) 45%, transparent) 46%,
-    color-mix(in srgb, var(--cb-tint) 0%, transparent) 100%
+    transparent 100%
   );
 }
 
@@ -332,6 +335,11 @@ a:hover {
 /* KTD5, R8: switched off, not sped up — the global 0.01ms clamp below
    turns an infinite animation into a strobe. */
 .stars--static .star-tw {
+  animation: none;
+}
+/* And a field faded out to nothing breathes for nobody: the scene marks it
+   out at zero opacity so the browser animates nothing the eye could see. */
+.stars--out .star-tw {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
