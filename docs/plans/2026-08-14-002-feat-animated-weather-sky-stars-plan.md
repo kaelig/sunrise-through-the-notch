@@ -42,10 +42,11 @@ The product's core promise is "will the weather let you see it," but the page's 
 
 **Stars and dark sky**
 
-- R6. The star field twinkles subtly and occasional shooting stars streak the dark sky. Both are decorative and astronomically non-literal, live inside the existing stars group, and fade out with dawn exactly as the star field does today.
+- R6. The star field carries a very slight pulsing twinkle — barely perceptible, never showy — and occasional shooting stars streak the dark sky. Both are decorative and astronomically non-literal, live inside the existing stars group, and fade out with dawn exactly as the star field does today.
 - R7. Real darkness is reachable: for the selected morning, the light rail's lower bound extends to where star opacity saturates (sun altitude −11°) without leaving the sky palette's painted domain (−12° floor), and the boot entrance opens from that darkness with a dwell long enough for the stars to register before the light comes up.
 - R8. All ambient motion (cloud drift, twinkle, shooting stars) is pausable via an in-page control (WCAG 2.2.2 Pause, Stop, Hide). Under `prefers-reduced-motion` everything renders static — with no strobe from the global animation clamp — and an OS-level toggle takes effect without a reload.
 - R9. New visuals are decorative: `aria-hidden`, no pointer events, no new layout overflow at 360px. Every new color that carries graphics joins the contrast guard, so the inks stay readable over any cloud-and-sky composite the scene can paint.
+- R12. Moving the light rail rotates the star field the way the real sky turns: stars arc around the north celestial pole's projected position (azimuth 0°, altitude ≈ the viewpoint's latitude — off-frame upper-left of this east-facing view) at the sidereal rate, so scrubbing toward dawn sweeps the field diagonally up-and-to-the-right. Somewhat accurate is the bar: correct pivot direction, sense, and rate; the field is decorative, not a star chart. Rotation is user-driven positional state (it follows the scrub, like the sun), so it runs under reduced motion and is not gated by the pause control; the boot entrance carries it as part of the authored moment.
 - R10. The page stays idle-capable: no persistent `requestAnimationFrame` loop and no per-frame main-thread JS for ambient motion; cloud drift runs on compositor-friendly fixed layers; the star twinkle repaints the SVG scene layer, which is why the twinkling subset and its cycle rate stay small; shooting-star scheduling suspends while the tab is hidden.
 
 **Honesty**
@@ -91,6 +92,8 @@ The product's core promise is "will the weather let you see it," but the page's 
 - KTD7. **Absent data is "no weather," never "clear weather."** A payload missing `layers` or `horizonDays` — the post-deploy CDN window serves stale shapes for up to ~45 minutes, and astronomy-only fallbacks never carry them — takes the identical render path as `outlook: null`: no clouds. Client payload validation stays loose; the new fields are optional at the type level to encode this.
 - KTD8. **The light rail's floor is derived per selected morning, not a fixed constant.** The floor is the minute offset where the sun model reaches −11° altitude — where the star fade `1 − smoothstep(−11°, −3.5°, alt)` saturates — clamped so the rendered sun never goes below the palette's −12° domain floor, where `skyStopsAt`, `bloomAt`, and `terrainColorAt` all clamp to a frozen frame. A fixed minute offset cannot work: ~−90 min overshoots the palette floor on equinox mornings (a dead stretch at the bottom of the rail) while still missing full star saturation in deep winter. To keep the derivation honest over the extended range, the sun model's `at(t)` samples real `sunPosition` at the crossing instant plus `t` (anchored to the almanac's published crossing) instead of extrapolating a 10-minute slope, which drifts up to ~2° at the extended floor. `boot()` opens at the floor with a dark dwell (~900ms) before the eased rise, re-tuned so the sweep rate stays close to today's entrance. Rejected: retuning the fade curve itself (falsifies the twilight astronomy); any fixed minute floor (cannot satisfy every season).
 - KTD9. **Sun attenuation derives from the raw `CloudSample`, not the capped `obscurationPercent`.** The cap `min(100, low + mid + 0.5·high)` collapses every sky past 100 summed percent into one value, which would extinguish the sun under a half-covered sky while the cloud bands beside it draw half-open. A transmittance-style product over the raw layers keeps partly-cloudy and solid-overcast visually distinguishable and keeps the sun's state consistent with the drawn cloud density.
+
+- KTD10. **Star motion is tuned quiet and turns with the clock** (session-settled: user-directed — chosen over the initial pronounced twinkle (opacity breathing to 0.42 of seeded) and a static-under-scrub field: "super subtle, we don't want a vegas strip light show", and stars should "rotate in a somewhat accurate way when the user moves the light cursor"). The twinkle's dip is shallow (≈0.8 of seeded opacity or gentler, slow cycles). Rotation applies as one group transform on the stars group, computed in `draw()`: angle = −(sidereal rate 0.2507°/min) × light-rail minutes from the crossing, about the projected celestial pole; the star field is generated over an extended domain (or wraps) so rotation never bares a corner, and the pivot projection is clamped/softened at telephoto spans where extrapolation explodes. No new animation loop — rotation is per-frame positional state like the sun.
 
 ### High-Level Technical Design
 
@@ -249,6 +252,24 @@ Weather render states: exactly two. **Live outlook with layers** → clouds plus
   - After `ready` resolves, the scene receives the current date's outlook exactly once more (`src/main.test.ts` — the entry module's first test; `mountApp` is exported, mount it against an injected fetch).
 - **Verification:** `npm test`; browser smoke on `netlify dev` from the main checkout (plain `vp dev` serves no `/api/verdict`): Today shows forecast clouds, a far-future date shows none.
 
+### U7. Sidereal star rotation and quiet twinkle
+
+- **Goal:** scrubbing the light turns the star field like the real sky, and the twinkle becomes barely perceptible.
+- **Requirements:** R6, R12 (KTD10)
+- **Dependencies:** U4, U5 (same files — sequenced after)
+- **Files:** `src/scene.ts`, `src/scene.test.ts`, `src/styles.css`, `DESIGN.md`
+- **Approach:**
+  1. In `draw()`, project the celestial pole (azimuth 0°, altitude = observer latitude) through the frame's `X`/`Y` mapping and set one rotation transform on the stars group: angle −0.2507°/min × (lightT − 0), counterclockwise on screen as time advances (stars near the eastern horizon rise up-and-right). Clamp or soften the pivot when a telephoto span throws the projection to extreme distances, keeping arc sense and magnitude plausible.
+  2. Keep the field filled under rotation: extend the seeded generation domain beyond the viewport (or wrap positions) so no corner bares as the field turns; seeded values for the existing 260 stars stay byte-identical where feasible.
+  3. Soften the twinkle keyframes: dip ≈0.8 of seeded opacity or gentler, cycles slow; shooting stars and dawn fade unchanged.
+  4. Note the rotation in `DESIGN.md`'s scene/motion text (user-driven positional motion, not ambient animation — runs under reduced motion and ignores the pause control).
+- **Test scenarios:**
+  - Moving the light (setLightT) changes the stars group's rotation transform; the angle matches the sidereal rate for the scrubbed minutes and its sense is counterclockwise (negative SVG angle as t increases).
+  - At the same light position the rotation is stable across draws (no drift without input).
+  - Reduced motion: rotation still follows the scrub; twinkle stays off.
+  - Twinkle keyframes never dip below ≈0.8 of seeded opacity.
+- **Verification:** `npm test` green; served-page smoke — scrub the light rail and watch the field arc about an upper-left pivot; twinkle reads as a faint shimmer, not a light show.
+
 ---
 
 ## Verification Contract
@@ -268,7 +289,7 @@ The WCAG 2.2.2 obligation itself is not machine-checkable by axe — the pause c
 ## Definition of Done
 
 - All six units landed; every gate above green. U3, U4, and U5 deploy in the same release (Goal Capsule execution profile).
-- Behavior verified in a served browser: a live-outlook morning renders clouds matching its forecast with the sun attenuated (AE1); no-data dates render the unchanged painted sky (AE2, AE5); the entrance opens on a dark dwell under twinkling stars and shooting stars appear over time; the pause control stops all ambient motion; reduced-motion renders fully static with no strobe (AE3); a payload without the new fields degrades silently (AE4).
+- Behavior verified in a served browser: a live-outlook morning renders clouds matching its forecast with the sun attenuated (AE1); no-data dates render the unchanged painted sky (AE2, AE5); the entrance opens on a dark dwell under twinkling stars and shooting stars appear over time; scrubbing the light rotates the star field about the pole direction at the sidereal rate (R12); the twinkle reads as barely perceptible (R6); the pause control stops all ambient motion; reduced-motion renders fully static with no strobe (AE3); a payload without the new fields degrades silently (AE4).
 - The scale note and `DESIGN.md` (motion section, rail bounds, motion-gating rule, buttons set) updated; `docs/a11y-checklist.md` gained the new-motion rows; the social card remains weather-free.
 - No abandoned experimental code or dead flags left in the diff.
 
