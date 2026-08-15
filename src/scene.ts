@@ -14,6 +14,14 @@
  * The frame breathes: it always holds both the notch and the sun, zooming to
  * a telephoto V on alignment mornings and pulling wide when the sun rises far
  * north of the notch.
+ *
+ * Weather (R1, R2, R3; KTD3, KTD4, KTD9) rides on top of that, and only ever
+ * when there is a live forecast to draw: three cloud decks composited between
+ * the sky gradient and the sun's blooms, tinted from the stops the scene is
+ * painting this very frame, with the disc, the blooms, the rim, the haze and
+ * the star field all multiplied down by what the cover lets through. With no
+ * outlook the multipliers are 1 and every band is dark — the painted sky is
+ * exactly what it was before any of this existed.
  */
 
 import {
@@ -26,6 +34,16 @@ import {
   sunPosition,
   type ObserverLocation,
 } from "./lib/astronomy.ts";
+import {
+  CLOUD_BAND_IDS,
+  CLOUD_BAND_SLOTS,
+  cloudBands,
+  cloudPuffs,
+  starTransmittance,
+  sunTransmittance,
+  visiblePuffCount,
+  type CloudBandId,
+} from "./lib/cloud-sky.ts";
 import { horizonElevationAt, type HorizonProfile } from "./lib/horizon.ts";
 import {
   bloomAt,
@@ -33,11 +51,22 @@ import {
   smoothstep,
   terrainColorAt,
 } from "./lib/sky-palette.ts";
+import type { CloudSample, MorningOutlook } from "./lib/weather.ts";
 import { formatCalendarDate } from "./scrubber.ts";
 import { SVG_NS, svgElement } from "./svg-dom.ts";
 
 /** Upper-limb-to-lower-limb solar diameter, degrees of arc. */
 const SUN_DIAMETER_DEG = SOLAR_SEMIDIAMETER_DEG * 2;
+
+/**
+ * Seconds for one deck to travel a full viewport width, before the band's own
+ * puff field scales it. High cirrus streams, the low deck barely moves.
+ */
+const CLOUD_DRIFT_SECONDS: Readonly<Record<CloudBandId, number>> = {
+  high: 150,
+  mid: 112,
+  low: 190,
+};
 
 /** Where the light comes to rest: two minutes past the published crossing. */
 export const REST_LIGHT_T = 2;
@@ -72,6 +101,12 @@ export interface SceneView {
   /** Moves the light: minutes relative to the published crossing (clamped). */
   setLightT(t: number): void;
   getLightT(): number;
+  /**
+   * Paints the morning's forecast, or clears it. An outlook carrying no
+   * layers is identical to no outlook at all (KTD7) — the scene never invents
+   * weather. Set during the entrance, it is held and applied at rest (R10).
+   */
+  setWeather(outlook: MorningOutlook | null): void;
   /** The selected date currently rendered. */
   getDate(): string;
   /** Whether the selected morning has a published ridge crossing. */
@@ -132,6 +167,55 @@ export function createScene(options: SceneOptions): SceneView {
   const sky = document.createElement("div");
   sky.className = "sky";
   sky.setAttribute("aria-hidden", "true");
+
+  /* The cloud decks (KTD3): fixed layers between the sky gradient and the
+     blooms, so the light is whatever the cover leaves of it and the terrain
+     in the SVG above still occludes everything below the ridge. Each band is
+     confined to its own disjoint slot — the contrast guard checks one band at
+     a time and depends on no pixel carrying two of them. */
+  const clouds = document.createElement("div");
+  clouds.className = "clouds";
+  clouds.setAttribute("aria-hidden", "true");
+  if (reducedMotion) clouds.classList.add("clouds--static");
+
+  const PUFFS = cloudPuffs();
+  const cloudDecks = CLOUD_BAND_IDS.map((id) => {
+    const slot = CLOUD_BAND_SLOTS[id];
+    const field = PUFFS[id];
+    const band = document.createElement("div");
+    band.className = `cloud-band cloud-band--${id}`;
+    band.style.setProperty("--cb-top", slot.top.toFixed(4));
+    band.style.setProperty("--cb-span", (slot.bottom - slot.top).toFixed(4));
+    // The field's own drift rates set the deck's: a band that happens to be
+    // made of fast puffs is a fast band, and no two bands come out alike.
+    const rate = field.reduce((sum, puff) => sum + puff.drift, 0) / field.length;
+    band.style.setProperty("--cb-dur", `${(CLOUD_DRIFT_SECONDS[id] / rate).toFixed(1)}s`);
+
+    const drift = document.createElement("div");
+    drift.className = "cloud-drift";
+    // Two copies of one field, a viewport width apart, inside a container
+    // twice as wide that travels exactly that width per cycle: the loop
+    // closes on itself, so a deck can drift forever without a seam.
+    const puffs = [0, 1].flatMap((copy) =>
+      field.map((puff) => {
+        const node = document.createElement("div");
+        node.className = "cloud-puff";
+        node.style.setProperty("--cp-x", puff.x.toFixed(4));
+        node.style.setProperty("--cp-y", puff.y.toFixed(4));
+        node.style.setProperty("--cp-r", puff.r.toFixed(4));
+        node.style.setProperty("--cp-stretch", puff.stretch.toFixed(3));
+        node.style.setProperty("--cp-weight", puff.weight.toFixed(3));
+        node.style.setProperty("--cp-copy", String(copy));
+        node.style.setProperty("--cp-on", "0");
+        drift.append(node);
+        return node;
+      }),
+    );
+    band.append(drift);
+    clouds.append(band);
+    return { id, element: band, puffs, total: field.length };
+  });
+
   const bloom = document.createElement("div");
   bloom.className = "bloom";
   bloom.setAttribute("aria-hidden", "true");
@@ -291,6 +375,31 @@ export function createScene(options: SceneOptions): SceneView {
   let viewCenter = notch.azimuthCenter;
   let ridgeY = 0;
 
+  /** The morning's cloud layers, or null for "no live forecast" (R3). */
+  let weather: CloudSample | null = null;
+  /** Weather that arrived mid-entrance, waiting for the light to rest (R10). */
+  let heldWeather: { sample: CloudSample | null } | null = null;
+  let entering = false;
+  /** The stops of the last frame, so coverage can be read between frames. */
+  let lastStops: readonly string[] = skyStopsAt(-12);
+
+  /**
+   * How much of each deck is drawn. Coverage is the forecast's alone, so this
+   * changes only when the weather does — the light moving re-tints the puffs
+   * (draw) but never adds or removes one.
+   */
+  function applyCloudCoverage(): void {
+    const bands = weather ? cloudBands(weather, lastStops) : null;
+    for (const deck of cloudDecks) {
+      const visible = bands
+        ? visiblePuffCount(bands[deck.id].coverage, deck.total)
+        : 0;
+      deck.puffs.forEach((puff, index) => {
+        puff.style.setProperty("--cp-on", index % deck.total < visible ? "1" : "0");
+      });
+    }
+  }
+
   function crossingAz(): number {
     return model.at(0).az;
   }
@@ -355,6 +464,24 @@ export function createScene(options: SceneOptions): SceneView {
     }
     const Y = (alt: number): number => ridgeY - (alt - lowest) * pxPerAlt;
 
+    /* --- weather ---------------------------------------------------- */
+    // KTD4: the decks take their colour from the stops of THIS frame, so a
+    // cloud is never a shade the sky behind it could not be. KTD9: what the
+    // sun still gets through reads the raw layers, not the capped obscuration
+    // figure, or a half-covered morning would extinguish the sunrise.
+    const sun = model.at(lightT);
+    const hSun = model.hasCrossing ? sun.alt : -12;
+    const stops = skyStopsAt(hSun);
+    lastStops = stops;
+    const bands = weather ? cloudBands(weather, stops) : null;
+    const sunThrough = weather ? sunTransmittance(weather) : 1;
+    const starsThrough = weather ? starTransmittance(weather) : 1;
+    for (const { id } of cloudDecks) {
+      const band = bands?.[id];
+      rootStyle().setProperty(`--cloud-${id}-op`, (band?.opacity ?? 0).toFixed(3));
+      if (band) rootStyle().setProperty(`--cloud-${id}-tint`, band.tint);
+    }
+
     /* --- terrain --------------------------------------------------- */
     let d = "";
     for (let az = azLeft; az <= azLeft + span + step; az += step) {
@@ -370,7 +497,6 @@ export function createScene(options: SceneOptions): SceneView {
     rimSharp.setAttribute("d", ridgeLine);
 
     /* --- the sun and its track ------------------------------------- */
-    const sun = model.at(lightT);
     const sunX = X(sun.az);
     const sunY = Y(sun.alt);
     if (model.hasCrossing) {
@@ -379,6 +505,7 @@ export function createScene(options: SceneOptions): SceneView {
       trackBelow.removeAttribute("hidden");
       sunDisc.setAttribute("cx", sunX.toFixed(1));
       sunDisc.setAttribute("cy", sunY.toFixed(1));
+      sunDisc.setAttribute("opacity", sunThrough.toFixed(3));
       sunDisc.setAttribute(
         "r",
         ((SUN_DIAMETER_DEG / 2) * Math.sqrt(pxPerAz * pxPerAlt)).toFixed(1),
@@ -412,20 +539,25 @@ export function createScene(options: SceneOptions): SceneView {
     notchMark.setAttribute("y2", Y(ridgeElevation(notch.azimuthCenter)).toFixed(1));
 
     /* --- light ------------------------------------------------------ */
-    const hSun = model.hasCrossing ? sun.alt : -12;
-    const stops = skyStopsAt(hSun);
+    // R2: every source of light in the frame is multiplied by what the cover
+    // lets through — that attenuation, not the puffs, is what makes overcast
+    // read as overcast.
     for (let k = 0; k < 5; k += 1) {
       rootStyle().setProperty(`--s${k}`, stops[k] ?? "#04060e");
     }
     const bl = bloomAt(hSun);
     rootStyle().setProperty("--bloom-a", bl.wide);
     rootStyle().setProperty("--bloom-b", bl.core);
-    rootStyle().setProperty("--bloom-core-op", bl.coreOpacity.toFixed(3));
+    rootStyle().setProperty("--bloom-op", sunThrough.toFixed(3));
+    rootStyle().setProperty(
+      "--bloom-core-op",
+      (bl.coreOpacity * sunThrough).toFixed(3),
+    );
     rootStyle().setProperty("--sun-x", `${((sunX / w) * 100).toFixed(2)}%`);
     rootStyle().setProperty("--ridge-y", `${ridgeY.toFixed(0)}px`);
     rootStyle().setProperty(
       "--star-op",
-      (1 - smoothstep(-11, -3.5, hSun)).toFixed(3),
+      ((1 - smoothstep(-11, -3.5, hSun)) * starsThrough).toFixed(3),
     );
 
     // The rim: brightest where the sun is about to break, and only there.
@@ -435,7 +567,9 @@ export function createScene(options: SceneOptions): SceneView {
     rimGrad.setAttribute("y1", "0");
     rimGrad.setAttribute("y2", "0");
     const rim =
-      smoothstep(-4.5, -0.15, hSun) * (1 - smoothstep(0.6, 3.2, hSun));
+      smoothstep(-4.5, -0.15, hSun) *
+      (1 - smoothstep(0.6, 3.2, hSun)) *
+      sunThrough;
     rimSoft.setAttribute("opacity", (rim * 0.6).toFixed(3));
     rimSharp.setAttribute("opacity", (rim * 0.5).toFixed(3));
 
@@ -446,7 +580,7 @@ export function createScene(options: SceneOptions): SceneView {
     haze.setAttribute("fill", stops[4] ?? "#171e30");
     haze.setAttribute(
       "opacity",
-      (0.13 + 0.17 * smoothstep(-6, 1.5, hSun)).toFixed(2),
+      ((0.13 + 0.17 * smoothstep(-6, 1.5, hSun)) * sunThrough).toFixed(3),
     );
     haze.setAttribute("transform", "translate(0 -7)");
 
@@ -465,7 +599,9 @@ export function createScene(options: SceneOptions): SceneView {
       `The ridge, the scores and the crossing times are computed from open ` +
         `data; the sky is painted. This view spans ${span.toFixed(1)}° of ` +
         `azimuth, vertical relief exaggerated ${RELIEF_EXAGGERATION.toFixed(1)}× — ` +
-        `the whole ridge rises only about 1° from 46 km away.`,
+        `the whole ridge rises only about 1° from 46 km away. Clouds are drawn ` +
+        `from the live forecast when one exists; with no forecast, no weather ` +
+        `is drawn at all.`,
     );
 
     const t = Math.round(lightT);
@@ -510,7 +646,7 @@ export function createScene(options: SceneOptions): SceneView {
   /* ---------------------------------------------------------------- */
 
   return {
-    layers: [sky, bloom, bloomCore, svg as unknown as HTMLElement],
+    layers: [sky, clouds, bloom, bloomCore, svg as unknown as HTMLElement],
     svg,
     reducedMotion,
     setDate(date: string): void {
@@ -520,6 +656,20 @@ export function createScene(options: SceneOptions): SceneView {
     },
     setLightT(t: number): void {
       lightT = Math.max(LIGHT_T_MIN, Math.min(LIGHT_T_MAX, t));
+      schedule();
+    },
+    setWeather(outlook: MorningOutlook | null): void {
+      // KTD7: an outlook with no layers carries no weather, so it is the same
+      // as having none. Never guess what the sky was doing.
+      const sample = outlook?.layers ?? null;
+      if (entering) {
+        // R10: the entrance is the one authored moment. Clouds do not fade in
+        // over it; they are waiting when the light arrives.
+        heldWeather = { sample };
+        return;
+      }
+      weather = sample;
+      applyCloudCoverage();
       schedule();
     },
     getLightT: () => lightT,
@@ -535,6 +685,7 @@ export function createScene(options: SceneOptions): SceneView {
         onFrame();
         return;
       }
+      entering = true;
       lightT = LIGHT_T_MIN + 1;
       const from = lightT;
       const start = performance.now();
@@ -548,6 +699,12 @@ export function createScene(options: SceneOptions): SceneView {
         if (p < 1) requestAnimationFrame(tick);
         else {
           lightT = REST_LIGHT_T;
+          entering = false;
+          if (heldWeather) {
+            weather = heldWeather.sample;
+            heldWeather = null;
+            applyCloudCoverage();
+          }
           draw();
           onFrame();
         }

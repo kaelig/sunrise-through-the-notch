@@ -42,7 +42,16 @@
   --bloom-b: #3a2f4c;
   --bloom-core: #ffcf8a;
   --bloom-core-op: 0;
+  --bloom-op: 1;
   --star-op: 1;
+
+  /* Cloud decks; scene-written, and 0 until a live forecast says otherwise. */
+  --cloud-high-op: 0;
+  --cloud-mid-op: 0;
+  --cloud-low-op: 0;
+  --cloud-high-tint: #131c33;
+  --cloud-mid-tint: #131c33;
+  --cloud-low-tint: #131c33;
 
   --pad: clamp(1.15rem, 3.6vw, 3rem);
   --rule: color-mix(in oklab, var(--ink-land) 22%, transparent);
@@ -145,6 +154,8 @@ a:hover {
   inset: 0;
   z-index: 1;
   mix-blend-mode: screen;
+  /* R2: cloud cover takes the light down, blooms included. */
+  opacity: var(--bloom-op);
   background:
     radial-gradient(
       110vmax 26vmax at var(--sun-x) var(--ridge-y),
@@ -165,6 +176,109 @@ a:hover {
     var(--bloom-core) 0,
     transparent 70%
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* The weather (R1, R2, R9; KTD3, KTD5).                                */
+/*                                                                      */
+/* Three cloud decks between the sky gradient and the blooms — same      */
+/* z-index as .sky, later in the DOM, so they paint over the gradient    */
+/* and under the light. Each deck owns one disjoint vertical slot from   */
+/* src/lib/cloud-sky.ts, measured off the same --ridge-y the sky ends    */
+/* on; the terrain in the SVG above occludes anything below the ridge.   */
+/*                                                                      */
+/* Every value here is scene-written: alpha and tint per frame, the      */
+/* slot and drift rate once at construction. Nothing is injected —       */
+/* the keyframes are static, and the CSP allows only property writes.    */
+/* ------------------------------------------------------------------ */
+.clouds {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cloud-band {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--cb-top) * var(--ridge-y));
+  height: calc(var(--cb-span) * var(--ridge-y));
+  overflow: hidden;
+  /* KTD5: a coverage change cross-fades. Scrubbing dates must never strobe. */
+  transition: opacity 420ms linear;
+  /* The slot bounds the ink so the contrast guard's one-band-at-a-time proof
+     holds; the mask keeps that bound from reading as a cut edge. */
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 20%,
+    #000 80%,
+    transparent 100%
+  );
+}
+.cloud-band--high {
+  opacity: var(--cloud-high-op);
+  --cb-tint: var(--cloud-high-tint);
+}
+.cloud-band--mid {
+  opacity: var(--cloud-mid-op);
+  --cb-tint: var(--cloud-mid-tint);
+}
+.cloud-band--low {
+  opacity: var(--cloud-low-op);
+  --cb-tint: var(--cloud-low-tint);
+}
+
+/* Twice the viewport wide, carrying the same puffs twice, travelling exactly
+   one viewport width per cycle — the loop closes on itself. */
+.cloud-drift {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 200%;
+  animation: cloud-drift var(--cb-dur) linear infinite;
+  will-change: transform;
+}
+@keyframes cloud-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* Soft-edged masses, never outlines and never white: the fill is the band's
+   own tint, mixed from the live sky stops, fading to nothing at the rim. The
+   band's group opacity is what caps the composite, so overlapping puffs can
+   never paint past the alpha the contrast guard checked. */
+.cloud-puff {
+  position: absolute;
+  left: calc((var(--cp-x) + var(--cp-copy)) * 50%);
+  top: calc(var(--cp-y) * 100%);
+  width: calc(var(--cp-r) * var(--cp-stretch) * 200vw);
+  height: calc(var(--cp-r) * 200vw);
+  margin-left: calc(var(--cp-r) * var(--cp-stretch) * -100vw);
+  margin-top: calc(var(--cp-r) * -100vw);
+  opacity: calc(var(--cp-on) * var(--cp-weight));
+  transition: opacity 420ms linear;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--cb-tint) 100%, transparent) 0%,
+    color-mix(in srgb, var(--cb-tint) 45%, transparent) 46%,
+    color-mix(in srgb, var(--cb-tint) 0%, transparent) 100%
+  );
+}
+
+/* KTD5: switched off, not sped up. The global 0.01ms clamp at the bottom of
+   this file would turn an infinite drift into a strobe. */
+.clouds--static .cloud-drift {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cloud-drift {
+    animation: none;
+  }
 }
 
 .scene {
