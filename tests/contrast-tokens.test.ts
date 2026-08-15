@@ -13,6 +13,11 @@
  *   ranges from TERRAIN_NIGHT to TERRAIN_DAY;
  * - stars are visible only while the sun is below -3.5°, against s0–s2.
  *
+ * Clouds (R9) paint over those same stops, so the copy is checked a second
+ * time against the stop-plus-cloud composite at each band's alpha cap. The
+ * caps in src/lib/cloud-sky.ts answer to this file: a cap that fails here gets
+ * lowered there, never waived.
+ *
  * The fixed ink tokens are parsed straight from the stylesheet so a palette
  * edit there cannot drift away from this guard.
  */
@@ -21,6 +26,13 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vite-plus/test";
 
+import {
+  CLOUD_ALPHA_CAPS,
+  CLOUD_BAND_IDS,
+  CLOUD_BAND_REACH,
+  CLOUD_BAND_SLOTS,
+  cloudBands,
+} from "../src/lib/cloud-sky.ts";
 import {
   BLOOM_KEYFRAMES,
   SKY_KEYFRAMES,
@@ -86,6 +98,61 @@ function terrainStates(): string[] {
   return [TERRAIN_NIGHT, TERRAIN_DAY, ...altitudes.map(terrainColorAt)];
 }
 
+/** `over` painted on `under` at `alpha`, the way the browser composites it. */
+function composite(over: string, alpha: number, under: string): string {
+  const blend = (offset: number): string => {
+    const o = parseInt(over.slice(offset, offset + 2), 16);
+    const u = parseInt(under.slice(offset, offset + 2), 16);
+    return Math.round(u + (o - u) * alpha)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${blend(1)}${blend(3)}${blend(5)}`;
+}
+
+interface CloudState {
+  label: string;
+  stopIndex: number;
+  composite: string;
+}
+
+/**
+ * The worst cloud state over each sky stop: every band at its alpha cap, over
+ * every stop its slot can sit against, at every keyframe. Bands are checked
+ * one at a time because their slots are disjoint (asserted below), so no pixel
+ * ever carries two of them.
+ */
+function cloudStates(): CloudState[] {
+  return SKY_KEYFRAMES.flatMap((frame) => {
+    const bands = cloudBands(
+      { lowPercent: 100, midPercent: 100, highPercent: 100 },
+      frame.stops,
+    );
+    return CLOUD_BAND_IDS.flatMap((id) =>
+      CLOUD_BAND_REACH[id].map((stopIndex) => {
+        const stop = frame.stops[stopIndex];
+        if (!stop) throw new Error(`sky keyframe missing stop ${String(stopIndex)}`);
+        return {
+          label: `${id} band at ${String(CLOUD_ALPHA_CAPS[id])} over s${String(
+            stopIndex,
+          )} (altitude ${String(frame.altitude)})`,
+          stopIndex,
+          composite: composite(bands[id].tint, CLOUD_ALPHA_CAPS[id], stop),
+        };
+      }),
+    );
+  });
+}
+
+const cloudOverStops = cloudStates();
+
+/** Cloud states that can sit behind copy in zone `indices`. */
+function cloudStatesOver(indices: readonly number[]): (readonly [string, string])[] {
+  return cloudOverStops
+    .filter((state) => indices.includes(state.stopIndex))
+    .map((state) => [state.label, state.composite] as const);
+}
+
 describe("First Light palette contrast", () => {
   it("defines the fixed ink tokens", () => {
     for (const name of ["ink", "ink-sky", "ink-land", "amber"]) {
@@ -118,6 +185,38 @@ describe("First Light palette contrast", () => {
       "display headline (--ink) on upper-sky stop %s >= 3:1",
       (stop) => {
         expect(contrastRatio(token("ink"), stop)).toBeGreaterThanOrEqual(3);
+      },
+    );
+  });
+
+  describe("sky copy over cloud (R9, KTD4)", () => {
+    it("keeps the cloud band slots disjoint", () => {
+      // This is what licenses checking one band at a time: two bands cannot
+      // stack on one pixel, so a single band at its cap IS the worst case.
+      const slots = CLOUD_BAND_IDS.map((id) => CLOUD_BAND_SLOTS[id]);
+      for (let i = 1; i < slots.length; i += 1) {
+        expect(slots[i]?.top).toBeGreaterThanOrEqual(slots[i - 1]?.bottom ?? 0);
+      }
+    });
+
+    it.for(cloudStatesOver([0, 1]))(
+      "masthead ink (--ink-sky) on %s >= 4.5:1",
+      ([, fill]) => {
+        expect(contrastRatio(token("ink-sky"), fill)).toBeGreaterThanOrEqual(4.5);
+      },
+    );
+
+    it.for(cloudStatesOver([0, 1]))(
+      "masthead title (--ink) on %s >= 4.5:1",
+      ([, fill]) => {
+        expect(contrastRatio(token("ink"), fill)).toBeGreaterThanOrEqual(4.5);
+      },
+    );
+
+    it.for(cloudStatesOver([0, 1, 2]))(
+      "display headline (--ink) on %s >= 3:1",
+      ([, fill]) => {
+        expect(contrastRatio(token("ink"), fill)).toBeGreaterThanOrEqual(3);
       },
     );
   });
