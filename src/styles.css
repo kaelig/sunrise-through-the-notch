@@ -583,7 +583,7 @@ mark,
 .rails {
   display: grid;
   gap: 0.4rem;
-  padding-top: 0.05rem;
+  padding-top: 0.5rem;
   border-top: 1px solid var(--rule);
 }
 .rail {
