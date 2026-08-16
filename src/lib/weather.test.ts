@@ -7,6 +7,7 @@ import {
   fetchSightlineForecast,
   interpolateClouds,
   obscurationPercent,
+  openMeteoArchiveUrl,
   openMeteoRequestUrl,
   sightlineOutlook,
   tierForClearness,
@@ -109,6 +110,22 @@ describe("openMeteoRequestUrl", () => {
   it("keeps the hard timeout at ~3 s", () => {
     expect(WEATHER_TIMEOUT_MS).toBe(3000);
     expect(SIGHTLINE_POINTS).toHaveLength(3);
+  });
+});
+
+describe("openMeteoArchiveUrl", () => {
+  it("asks the archive for the same points, variables, and encoding", () => {
+    const url = new URL(openMeteoArchiveUrl("2016-03-10", "2016-03-29"));
+    expect(url.origin + url.pathname).toBe(
+      "https://archive-api.open-meteo.com/v1/archive",
+    );
+    const forecast = new URL(openMeteoRequestUrl());
+    for (const key of ["latitude", "longitude", "hourly", "timezone", "timeformat"]) {
+      expect(url.searchParams.get(key)).toBe(forecast.searchParams.get(key));
+    }
+    expect(url.searchParams.get("start_date")).toBe("2016-03-10");
+    expect(url.searchParams.get("end_date")).toBe("2016-03-29");
+    expect(url.search).not.toMatch(/key|token/i);
   });
 });
 

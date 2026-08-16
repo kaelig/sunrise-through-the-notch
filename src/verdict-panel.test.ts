@@ -42,6 +42,42 @@ const filledClimatology: ClimatologyConfig = {
   fall: { copy: "Mid-September mornings here are clear about half the time." },
 };
 
+/** What `npm run climatology` writes: copy plus counted stats and the matrix. */
+const figuredClimatology: ClimatologyConfig = {
+  spring: {
+    copy:
+      "Late-March window mornings here have been clear about one in four — " +
+      "10 of 40 mornings, 2016–2017.",
+    stats: {
+      clearMornings: 10,
+      maybeMornings: 6,
+      poorMornings: 24,
+      countedMornings: 40,
+      missingMornings: 1,
+      clearShare: 0.25,
+      yearsFrom: 2016,
+      yearsTo: 2017,
+    },
+    matrix: { years: [2016, 2017], tiers: ["ccpmp.", "cmppp"] },
+  },
+  fall: {
+    copy:
+      "Mid-September window mornings here have been clear about one in three — " +
+      "13 of 40 mornings, 2016–2017.",
+    stats: {
+      clearMornings: 13,
+      maybeMornings: 5,
+      poorMornings: 22,
+      countedMornings: 40,
+      missingMornings: 1,
+      clearShare: 0.325,
+      yearsFrom: 2016,
+      yearsTo: 2017,
+    },
+    matrix: { years: [2016, 2017], tiers: ["ccpmp.", "cmppp"] },
+  },
+};
+
 function morning(
   date: string,
   score: number,
@@ -332,6 +368,63 @@ describe("climatology copy (R5)", () => {
     expect(element.textContent!.toLowerCase()).toContain("climatology");
     expect(element.textContent).toContain("one in four");
     expect(element.textContent!.toLowerCase()).not.toContain("forecast");
+  });
+
+  it("renders the decorative field of past mornings behind the figures (R5)", async () => {
+    // The full form lives in the scene's outlook slot, so mount with targets
+    // and scrub to a window morning the payload has no live outlook for.
+    const targets = {
+      headline: document.createElement("p"),
+      dateline: document.createElement("p"),
+      scoreNum: document.createElement("b"),
+      meter: document.createElement("span"),
+      when: document.createElement("p"),
+      outlook: document.createElement("div"),
+    };
+    const panel = createVerdictPanel({
+      almanac: fallbackAlmanac,
+      siteHost: FIXTURE_HOST,
+      climatology: figuredClimatology,
+      sceneTargets: targets,
+      fetchImpl: okFetch(payload()),
+      now: () => new Date("2026-06-15T19:00:00.000Z"),
+    });
+    await panel.ready;
+    panel.setDate("2026-09-20");
+
+    const element = targets.outlook.querySelector(".verdict-climatology")!;
+    expect(element.textContent).toContain("13 of 40 mornings");
+    // The field folds behind a native disclosure, closed by default so it
+    // never pushes the morning and light rails down (progressive disclosure).
+    const disclosure = targets.outlook.querySelector<HTMLDetailsElement>(
+      ".clim-disclosure",
+    )!;
+    expect(disclosure.open).toBe(false);
+    const summary = disclosure.querySelector(".clim-summary")!;
+    expect(summary.textContent).toBe("Show the 41 past mornings");
+    // The dot field is decoration: hidden from assistive tech, one dot per
+    // historical morning (matrix rows), the copy carrying every figure.
+    const field = disclosure.querySelector(".clim-field")!;
+    expect(field.getAttribute("aria-hidden")).toBe("true");
+    expect(field.querySelectorAll(".clim-year").length).toBe(2);
+    expect(field.querySelectorAll(".clim-dot").length).toBe(11);
+    expect(field.querySelectorAll(".clim-dot--c").length).toBe(3);
+    expect(field.querySelectorAll(".clim-dot--m").length).toBe(2);
+    expect(field.querySelectorAll(".clim-dot--p").length).toBe(5);
+    // The no-data morning renders as an unclassed socket, not a claim.
+    expect(field.querySelectorAll(".clim-dot:not([class*='--'])").length).toBe(1);
+  });
+
+  it("compresses figured climatology to one line in grid cells", async () => {
+    const panel = await mountPanel(
+      okFetch(payload({ mornings: [beyond], bestDate: "2026-03-28", backupDate: null })),
+      figuredClimatology,
+    );
+    const cell = panel.element.querySelector(".m-btn .verdict-climatology")!;
+    expect(cell.textContent).toContain("historically clear about one in four");
+    // The compact form stays a line: no dot field inside a grid cell.
+    expect(cell.querySelector(".clim-field")).toBeNull();
+    expect(cell.textContent!.toLowerCase()).not.toContain("forecast");
   });
 
   it("renders a visible placeholder marker for placeholder copy, no fabricated figures", async () => {

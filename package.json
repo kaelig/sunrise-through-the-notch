@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "vp lint",
     "test:a11y": "playwright test tests/a11y",
-    "horizon": "node scripts/build-horizon.ts"
+    "horizon": "node scripts/build-horizon.ts",
+    "climatology": "node scripts/build-climatology.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",

@@ -48,8 +48,8 @@ This is deliberately *not* a general-purpose sunrise-alignment tool: it is Goat 
 ## Evidence on Hand
 
 - Committed real terrain artifacts: `data/horizon.json`, `data/candidates.json` (from AWS Terrarium elevation tiles; regenerate only if `config/viewpoint.json` changes).
-- `config/notch.json`: candidate `notch-091` selected and `"validated": true` — F3 real-view sign-off landed and deployed 2026-08-14. Remaining owner tasks: climatology figures and first-window observation.
-- `config/climatology.json`: placeholders only. The real clear-morning shares are computed offline by the owner; until then the UI shows a visible placeholder marker, never a fabricated figure.
+- `config/notch.json`: candidate `notch-091` selected and `"validated": true` — F3 real-view sign-off landed and deployed 2026-08-14. Remaining owner task: first-window observation.
+- `config/climatology.json`: real figures, committed. `npm run climatology` computes them from the Open-Meteo ERA5 archive (2016–2025 window mornings, scored with the live verdict's own sightline math); the placeholder-marker rule still guards any future copy that starts with `PLACEHOLDER`.
 - Social card generated at build time from the real silhouette (`scripts/build-og.ts`).
 - No testimonials, press, or usage data exist — do not fabricate any.
 
@@ -64,3 +64,5 @@ This is deliberately *not* a general-purpose sunrise-alignment tool: it is Goat 
 ## Accessibility & Inclusion
 
 Mobile-first, WCAG 2.2 AA, enforced by an automated Playwright + axe gate (`npm run test:a11y`, checklist in `docs/a11y-checklist.md`). The flagship date-scrubbing interaction was deliberately built on native controls (slider, day steppers, native date picker) to stay keyboard- and screen-reader-accessible; preserve that in any redesign of it.
+
+One known exception, open since 2026-08-15: the ambient sky motion (cloud drift, star twinkle, shooting stars) has no in-page pause control, so **WCAG 2.2.2 Pause, Stop, Hide (Level A) is not met**. The `Pause the sky` toggle that met it was removed by request; `prefers-reduced-motion` still stills the sky but is not the in-page mechanism the criterion asks for. Tracked in `docs/a11y-checklist.md`.

@@ -34,6 +34,13 @@ import {
   type Almanac,
   type AlmanacWindow,
 } from "./lib/almanac.ts";
+import {
+  CLIMATOLOGY_PLACEHOLDER_PREFIX,
+  climatologyShortLine,
+  seasonForDate,
+  type ClimatologyConfig,
+  type ClimatologyEntry,
+} from "./lib/climatology.ts";
 import type { OutlookTier } from "./lib/weather.ts";
 import {
   CALENDAR_FEED_PATH,
@@ -48,33 +55,22 @@ import { formatCalendarDate, formatShortDate } from "./scrubber.ts";
 /** The verdict endpoint the panel fetches. */
 export const VERDICT_ENDPOINT = "/api/verdict";
 
-/** Climatology copy starting with this prefix renders as a placeholder (R5). */
-export const CLIMATOLOGY_PLACEHOLDER_PREFIX = "PLACEHOLDER";
-
-/** The two window kinds the almanac produces: March and September runs. */
-export type Season = "spring" | "fall";
-
-export interface ClimatologyEntry {
-  copy: string;
-}
-
-/** Shape of `config/climatology.json` (KTD13). */
-export interface ClimatologyConfig {
-  _note?: string;
-  spring: ClimatologyEntry;
-  fall: ClimatologyEntry;
-}
-
-/** First-half dates belong to the spring window kind, second-half to fall. */
-export function seasonForDate(date: string): Season {
-  const month = Number(date.slice(5, 7));
-  return month >= 1 && month <= 6 ? "spring" : "fall";
-}
+// The climatology contract lives in src/lib/climatology.ts (shared with the
+// build script); re-exported here so panel callers keep one import site.
+export {
+  CLIMATOLOGY_PLACEHOLDER_PREFIX,
+  seasonForDate,
+  type ClimatologyConfig,
+  type ClimatologyEntry,
+  type Season,
+} from "./lib/climatology.ts";
 
 /** The scene-side copy slots the panel writes when mounted on the homepage. */
 export interface SceneTargets {
   /** The sky headline (the scrubbed morning's astronomy sentence). */
   headline: HTMLElement;
+  /** The dateline under the sky headline: the morning the sentence is about. */
+  dateline: HTMLElement;
   /** The big alignment score number. */
   scoreNum: HTMLElement;
   /** The score meter element carrying the --score custom property. */
@@ -192,6 +188,31 @@ function crossingPhrase(morning: VerdictMorning): string {
 /* Fragments                                                           */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The decorative field of past mornings (R5): one dot per historical window
+ * morning, one row per year, in the meter's amber ramp — clear mornings glow,
+ * clouded ones sit back. Purely decorative: aria-hidden, with the copy
+ * sentence carrying every figure the dots suggest.
+ */
+function climatologyField(entry: ClimatologyEntry): HTMLElement | null {
+  const matrix = entry.matrix;
+  if (!matrix || matrix.tiers.length === 0) return null;
+  const field = el("span", "clim-field");
+  field.setAttribute("aria-hidden", "true");
+  for (const row of matrix.tiers) {
+    const year = el("span", "clim-year");
+    for (const code of row) {
+      const dot = el("i", "clim-dot");
+      if (code === "c" || code === "m" || code === "p") {
+        dot.classList.add(`clim-dot--${code}`);
+      }
+      year.append(dot);
+    }
+    field.append(year);
+  }
+  return field;
+}
+
 function climatologyElement(
   date: string,
   climatology: ClimatologyConfig,
@@ -199,7 +220,8 @@ function climatologyElement(
 ): HTMLElement {
   const container = el("p", "verdict-climatology");
   container.append(el("span", "verdict-climatology-label", "Climatology: "));
-  const copy = climatology[seasonForDate(date)]?.copy;
+  const entry = climatology[seasonForDate(date)];
+  const copy = entry?.copy;
   if (typeof copy !== "string" || copy.startsWith(CLIMATOLOGY_PLACEHOLDER_PREFIX)) {
     // Placeholder config: show a visible marker, never a fabricated figure.
     // Compact (grid-cell) form is the bare marker; the full sentence with the
@@ -209,12 +231,42 @@ function climatologyElement(
       container.append(
         document.createTextNode(
           " — the clear-morning share for this window is not yet computed" +
-            " (owner fills config/climatology.json).",
+            " (run `npm run climatology`).",
         ),
       );
     }
+  } else if (compact) {
+    // Grid cells get the one-line form when the figures exist to derive it.
+    container.append(
+      document.createTextNode(entry.stats ? climatologyShortLine(entry.stats) : copy),
+    );
   } else {
     container.append(document.createTextNode(copy));
+    const field = climatologyField(entry);
+    if (field) {
+      // Progressive disclosure: the field is a treat, not the point, and open
+      // by default it shoved the morning and light rails below the fold. A
+      // native <details>, closed until asked, keeps the instrument compact.
+      const disclosure = document.createElement("details");
+      disclosure.className = "clim-disclosure";
+      const summary = document.createElement("summary");
+      summary.className = "clim-summary";
+      const total = entry.stats
+        ? entry.stats.countedMornings + entry.stats.missingMornings
+        : null;
+      summary.textContent =
+        total === null
+          ? "Show the past mornings"
+          : `Show the ${String(total)} past mornings`;
+      const legend = el("span", "visually-hidden");
+      legend.textContent =
+        "Decorative dot field, one dot per past window morning; the figures" +
+        " are in the sentence above.";
+      disclosure.append(summary, legend, field);
+      const block = el("div", "clim-block");
+      block.append(container, disclosure);
+      return block;
+    }
   }
   return container;
 }
@@ -590,6 +642,8 @@ export function createVerdictPanel(options: VerdictPanelOptions): VerdictPanel {
     if (targets) {
       const day = almanacDay(almanac, date);
       targets.headline.textContent = sceneHeadline(date);
+      // The headline names a time; the dateline says which morning it is.
+      targets.dateline.textContent = weekdayDate.format(new Date(`${date}T12:00:00Z`));
       targets.scoreNum.textContent =
         day === undefined ? "—" : String(Math.round(day.score));
       targets.meter.style.setProperty("--score", (day?.score ?? 0).toFixed(1));

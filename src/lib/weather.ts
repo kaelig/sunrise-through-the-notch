@@ -38,9 +38,11 @@ export const WEATHER_TIMEOUT_MS = 3000;
 
 const OPEN_METEO_ENDPOINT = "https://api.open-meteo.com/v1/forecast";
 
-/** The single batched Open-Meteo request URL (keyless, R11). */
-export function openMeteoRequestUrl(): string {
-  const url = new URL(OPEN_METEO_ENDPOINT);
+/** Same provider, same variables, but the ERA5 reanalysis of past mornings. */
+const OPEN_METEO_ARCHIVE_ENDPOINT = "https://archive-api.open-meteo.com/v1/archive";
+
+/** The layer variables and encoding shared by the forecast and archive URLs. */
+function setSharedParams(url: URL): void {
   url.searchParams.set(
     "latitude",
     SIGHTLINE_POINTS.map((point) => point.latitude).join(","),
@@ -50,10 +52,29 @@ export function openMeteoRequestUrl(): string {
     SIGHTLINE_POINTS.map((point) => point.longitude).join(","),
   );
   url.searchParams.set("hourly", "cloud_cover_low,cloud_cover_mid,cloud_cover_high");
-  url.searchParams.set("forecast_days", String(FORECAST_DAYS));
   url.searchParams.set("timezone", "UTC");
   // Unix timestamps remove any ISO-string time zone ambiguity in parsing.
   url.searchParams.set("timeformat", "unixtime");
+}
+
+/** The single batched Open-Meteo request URL (keyless, R11). */
+export function openMeteoRequestUrl(): string {
+  const url = new URL(OPEN_METEO_ENDPOINT);
+  setSharedParams(url);
+  url.searchParams.set("forecast_days", String(FORECAST_DAYS));
+  return url.toString();
+}
+
+/**
+ * The batched archive request for past mornings, `startDate`..`endDate`
+ * inclusive (YYYY-MM-DD, UTC days). Used by the climatology build, never at
+ * runtime — the live functions only ever ask about the forecast.
+ */
+export function openMeteoArchiveUrl(startDate: string, endDate: string): string {
+  const url = new URL(OPEN_METEO_ARCHIVE_ENDPOINT);
+  setSharedParams(url);
+  url.searchParams.set("start_date", startDate);
+  url.searchParams.set("end_date", endDate);
   return url.toString();
 }
 
@@ -185,6 +206,16 @@ export async function fetchSightlineForecast(
     clearTimeout(timer);
   }
 
+  return forecastFromBody(body);
+}
+
+/**
+ * Validates a batched three-point response body into a forecast. Shared by the
+ * live fetch above and the climatology build (which replays archive bodies
+ * through the same gate): the viewpoint must validate or the whole thing is
+ * `unavailable`; a missing midpoint or ridge degrades to `partial`.
+ */
+export function forecastFromBody(body: unknown): SightlineForecast {
   if (!Array.isArray(body) || body.length !== SIGHTLINE_POINTS.length) {
     return UNAVAILABLE_FORECAST;
   }
