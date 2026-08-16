@@ -4,11 +4,6 @@
  * scrubber, the rendered First Light scene it drives, and the reduced-motion
  * guard. The scene assertions live here too — this file covers the whole
  * composed U5 interaction surface.
- *
- * The ambient pause control (R8, WCAG 2.2.2) is tested here as the composition
- * it actually is: the scrubber's toggle wired to a real scene, so a click has
- * to reach the cloud drift and the star twinkle, and a live reduced-motion
- * switch has to take the control off the page.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -283,123 +278,6 @@ describe("scene", () => {
   });
 });
 
-/* ------------------------------------------------------------------ */
-/* The ambient pause control (R8 — WCAG 2.2.2 Pause, Stop, Hide)       */
-/* ------------------------------------------------------------------ */
-
-/** The main.ts wiring, assembled here so a click is tested end to end. */
-function mountPausable(query: SceneMediaQuery): {
-  scene: SceneView;
-  pause: HTMLButtonElement;
-} {
-  const scene = makeScene(() => query);
-  const scrubber = createScrubber({
-    startDate: "2026-03-15",
-    endDate: "2026-03-20",
-    initialDate: "2026-03-17",
-    onDateChange: () => undefined,
-    ambient: { onToggle: (paused) => scene.setAmbientPaused(paused) },
-  });
-  scene.onReducedMotionChange((reduced) =>
-    scrubber.setAmbientControlVisible(!reduced),
-  );
-  document.body.replaceChildren(scrubber.element);
-  const pause = scrubber.element.querySelector<HTMLButtonElement>(".scrub-pause")!;
-  return { scene, pause };
-}
-
-/* The toggle pauses the sky where it stands; only the reduced-motion
-   preference switches the animations off outright. */
-const still = (scene: SceneView): boolean => {
-  const clouds = scene.layers[1]!.classList.contains("clouds--paused");
-  const stars = scene.svg.querySelector(".stars")!.classList.contains("stars--paused");
-  expect(clouds).toBe(stars); // the two never disagree
-  return clouds;
-};
-
-/** Reduced motion's stillness: the animations are removed, not held. */
-const switchedOff = (scene: SceneView): boolean => {
-  const clouds = scene.layers[1]!.classList.contains("clouds--static");
-  const stars = scene.svg.querySelector(".stars")!.classList.contains("stars--static");
-  expect(clouds).toBe(stars);
-  return clouds;
-};
-
-describe("ambient pause control", () => {
-  it("is the last control in the jump row, 2.2.2-shaped, and starts unpressed", () => {
-    const { pause } = mountPausable({ matches: false });
-    const jump = pause.parentElement!;
-    expect(jump.className).toBe("scrub-jump");
-    expect(jump.lastElementChild).toBe(pause);
-    // A native button with a name that does NOT change with state: the state
-    // is aria-pressed's job, so the control is never renamed underfoot.
-    expect(pause.tagName).toBe("BUTTON");
-    expect(pause.type).toBe("button");
-    expect(pause.textContent).toBe("Pause the sky");
-    expect(pause.getAttribute("aria-pressed")).toBe("false");
-    expect(pause.hidden).toBe(false);
-  });
-
-  it("stops and restarts the sky, keeping its name and flipping aria-pressed", () => {
-    const { scene, pause } = mountPausable({ matches: false });
-    expect(still(scene)).toBe(false);
-
-    pause.click();
-    expect(pause.getAttribute("aria-pressed")).toBe("true");
-    expect(pause.textContent).toBe("Pause the sky");
-    expect(still(scene)).toBe(true);
-
-    pause.click();
-    expect(pause.getAttribute("aria-pressed")).toBe("false");
-    expect(still(scene)).toBe(false);
-  });
-
-  it("is absent from the start when reduced motion is already on", () => {
-    const { scene, pause } = mountPausable({ matches: true });
-    // Nothing to pause: the sky is already still and cannot be un-paused.
-    expect(pause.hidden).toBe(true);
-    expect(switchedOff(scene)).toBe(true);
-    expect(still(scene)).toBe(false);
-  });
-
-  it("hides itself when reduced motion turns on and comes back with its state", () => {
-    let onChange: ((event: { matches: boolean }) => void) | null = null;
-    const query: SceneMediaQuery = {
-      matches: false,
-      addEventListener: (_type, listener) => {
-        onChange = listener;
-      },
-    };
-    const { scene, pause } = mountPausable(query);
-
-    pause.click(); // the visitor paused the sky first
-    expect(still(scene)).toBe(true);
-
-    query.matches = true;
-    onChange!({ matches: true });
-    expect(pause.hidden).toBe(true);
-    expect(still(scene)).toBe(true);
-
-    query.matches = false;
-    onChange!({ matches: false });
-    expect(pause.hidden).toBe(false);
-    // The toggle's own state survived: it was pressed, so the sky stays still.
-    expect(pause.getAttribute("aria-pressed")).toBe("true");
-    expect(still(scene)).toBe(true);
-
-    pause.click();
-    expect(still(scene)).toBe(false);
-  });
-
-  it("is not rendered at all when no ambient option is given", () => {
-    const bare = createScrubber({
-      startDate: "2026-01-01",
-      endDate: "2026-01-10",
-      initialDate: "2026-01-05",
-      onDateChange: () => undefined,
-    });
-    expect(bare.element.querySelector(".scrub-pause")).toBeNull();
-    // The setter stays safe to call: there is simply nothing to show or hide.
-    expect(() => bare.setAmbientControlVisible(false)).not.toThrow();
-  });
-});
+/* What the preference then DOES to the sky — the --static classes, the streak
+   scheduler, the entrance — is the scene's own behaviour, and is covered
+   against a live query in src/scene.test.ts ("live reduced motion"). */

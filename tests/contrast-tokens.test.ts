@@ -7,8 +7,9 @@
  *
  * Zones, from the composition in index.html / src/styles.css:
  * - masthead copy (h1, .place) renders in the top of the sky: stops s0–s1;
- * - the display headline (.scene-headline) spans the upper sky: stops s0–s2,
- *   at display size (>= 24px), so WCAG 1.4.3 large-text 3:1 applies;
+ * - the display headline (.scene-headline) and its dateline (.scene-date)
+ *   span the upper sky: stops s0–s2, both at display size (>= 24px), so
+ *   WCAG 1.4.3 large-text 3:1 applies;
  * - land copy (--ink, --ink-land, --amber) sits on the terrain fill, which
  *   ranges from TERRAIN_NIGHT to TERRAIN_DAY;
  * - stars are visible only while the sun is below -3.5°, against s0–s2.
@@ -180,7 +181,9 @@ describe("First Light palette contrast", () => {
     );
 
     // The display headline is large text (clamp floor 2rem = 32px, weight
-    // 300 >= 24px threshold): WCAG 1.4.3 large-text minimum 3:1.
+    // 300 >= 24px threshold): WCAG 1.4.3 large-text minimum 3:1. The
+    // dateline under it (.scene-date, 1.5rem = 24px, same --ink) rides on
+    // this same guard — shrink it below 24px and this stops covering it.
     it.for(skyStopStates([0, 1, 2]))(
       "display headline (--ink) on upper-sky stop %s >= 3:1",
       (stop) => {

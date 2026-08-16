@@ -75,15 +75,6 @@ components:
     height: "44px"
   button-step-hover:
     backgroundColor: "color-mix(in oklab, {colors.ink} 12%, transparent)"
-  button-toggle-pressed:
-    backgroundColor: "color-mix(in oklab, {colors.amber} 9%, transparent)"
-    textColor: "{colors.ink}"
-    typography: "{typography.body}"
-    rounded: "{rounded.sm}"
-    padding: "0 0.8rem"
-    height: "44px"
-  button-toggle-pressed-hover:
-    backgroundColor: "color-mix(in oklab, {colors.amber} 16%, transparent)"
   input-date:
     backgroundColor: "color-mix(in oklab, {colors.ink} 6%, transparent)"
     textColor: "{colors.ink}"
@@ -247,8 +238,8 @@ Lines carry the form language. Every rule is 1px in `--rule`; the meters are 2px
 - **Default:** First Light Ink on a 6% ink wash, hairline `--rule` border, 0 0.8rem padding, 0.86rem Inter with tabular numerals.
 - **Hover:** the wash goes to 12%. No movement, no shadow.
 - **Focus:** 2px amber ring, 3px offset.
-- **Variants:** there is one button style. `− day`, `+ day`, `Today`, `Best morning` and the `Pause the sky` toggle all share it; nothing in the system has a filled primary button, because the amber accent is reserved for signal.
-- **Pressed (toggle only):** `Pause the sky` is the one button that holds a state, and it holds it in `aria-pressed` — its name never changes with it. Pressed, it takes the same 9% amber wash the currently scrubbed morning cell carries (16% on hover), because a stopped sky is a selection like any other. It is the last control in the jump row, and it leaves the page entirely under reduced motion, when there is nothing left to pause.
+- **Variants:** there is one button style. `− day`, `+ day`, `Today` and `Best morning` all share it; nothing in the system has a filled primary button, because the amber accent is reserved for signal.
+- **Pressed:** no button in the system holds a state. The `Pause the sky` toggle was the only one, and it was removed on 2026-08-15; the 9% amber wash it borrowed from the scrubbed morning cell now belongs to that cell alone.
 
 ### Inputs
 
@@ -299,13 +290,15 @@ A full-viewport SVG over three fixed gradient layers, drawn from the site's own 
 
 - **The light comes up** — the one authored moment. On boot the light starts at the morning's own floor (the offset where the sun has sunk to −11°, about −75 minutes on a window peak), holds there for 900ms so the stars are something the visitor sees rather than something they miss, then eases to its rest position (+2 minutes past the published crossing) on an exponential-out curve (`1 − 2^(−9p)`), taking the sky, the blooms, the stars, the rim and the rail readout with it. The rise is timed from the floor at a fixed 16.7 minutes of light per second — about 4600ms from −75 — so a deeper morning takes longer rather than sweeping faster.
 - **The breathing frame** — the view always holds both the notch and the sun, so the azimuth span and centre chase their targets at 0.28 per frame, zooming to a telephoto V on alignment mornings and pulling wide when the sun rises far north of the notch.
-- **The sky turns** — moving the light rail turns the whole star field about the north celestial pole at the sidereal rate, 0.2507° per minute, anchored so the field sits square at the published crossing. The pole projects through the same azimuth/altitude mapping as everything else in frame — due north, at the observer's latitude — which on this east-facing view lands off the upper left, so winding back toward night carries the stars down and to the left, and running forward to dawn lifts them up and to the right, the way they really rise over an eastern ridge. The pole's true projection is far too distant to pivot on (at a telephoto span it is tens of thousands of pixels out, and a turn from there is almost pure translation), so the direction is kept exact and only the distance is brought in — as far out as the seeded margins can carry without a corner of the sky coming up bare, solved per frame from the deepest offset the morning reaches. This is positional state, not ambient motion: it follows the rail, so it runs under reduced motion and the pause control does not touch it.
+- **The sky turns** — moving the light rail turns the whole star field about the north celestial pole at the sidereal rate, 0.2507° per minute, anchored so the field sits square at the published crossing. The pole projects through the same azimuth/altitude mapping as everything else in frame — due north, at the observer's latitude — which on this east-facing view lands off the upper left, so winding back toward night carries the stars down and to the left, and running forward to dawn lifts them up and to the right, the way they really rise over an eastern ridge. The pole's true projection is far too distant to pivot on (at a telephoto span it is tens of thousands of pixels out, and a turn from there is almost pure translation), so the direction is kept exact and only the distance is brought in — as far out as the seeded margins can carry without a corner of the sky coming up bare, solved per frame from the deepest offset the morning reaches. This is positional state, not ambient motion: it follows the rail, so it runs under reduced motion.
 - **The twinkle** — a seeded ~4.8% of the field (a quarter of the 260 the frame actually holds, spread over all 1356) breathes on its own 4–8s cycle, each star starting mid-breath so the field is never in unison. The breath is deliberately barely there — a sixth of the star's own light, down to 0.84 and back — because a night sky shimmers and does not blink. The animation rides a wrapping `<g>` per star, because the seeded depth is a presentation attribute that any author rule animating `opacity` would beat and flatten.
-- **The shooting stars** — one streak every 8–20 seconds, scheduled by `setTimeout` and never by a standing rAF loop, drawn in the field's own ink inside the same group so it fades with the dawn. The scheduler suspends while the tab is hidden and while the scene is ambient-paused, and any streak in flight is removed on the spot.
+- **The shooting stars** — one streak every 8–20 seconds, scheduled by `setTimeout` and never by a standing rAF loop, drawn in the field's own ink inside the same group so it fades with the dawn. The scheduler suspends while the tab is hidden, and any streak in flight is removed on the spot.
 
 Under `prefers-reduced-motion: reduce` the entrance is skipped entirely (the scene renders at rest and does not dwell), the frame ease jumps to 1 (instant), the cloud drift and the twinkle are switched off with an explicit `animation: none`, no streak is ever scheduled, and a global rule clamps every remaining transition and animation to 0.01ms. The sky's turn is the exception, and deliberately: it is where the light is, not something the sky does on its own, and suppressing it would leave the stars in a position their morning never had.
 
-The preference is read at use time, never captured at construction: switching it on part-way through the entrance lands the light at rest on the next frame, and switching it off hands the sky back to the pause toggle's own state. Everything ambient — all three decks, the twinkle, the streaks — also stops from the `Pause the sky` toggle at the end of the jump row (WCAG 2.2.2), which hides itself while the preference is on, since a still sky has nothing to pause. The turn is not on that list either: a paused sky still answers the rail, or the control would be quietly editing the morning rather than stilling it.
+The preference is read at use time, never captured at construction: switching it on part-way through the entrance lands the light at rest on the next frame, and switching it off hands the sky its motion straight back, with no reload.
+
+The preference is now the *only* thing that stills the sky. A `Pause the sky` toggle sat at the end of the jump row and stopped everything ambient — all three decks, the twinkle, the streaks — from inside the page; it was removed on 2026-08-15. That leaves WCAG 2.2.2 (Pause, Stop, Hide) unmet for the ambient decks, because a user-agent preference is not the in-page mechanism the criterion asks for. Recorded against R8 in `docs/a11y-checklist.md`.
 
 ### Named Rules
 

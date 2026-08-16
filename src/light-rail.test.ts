@@ -21,6 +21,7 @@ const ZONE = "America/Los_Angeles";
 describe("light rail bounds (R7, KTD8)", () => {
   let rail: LightRail;
   let slider: HTMLInputElement;
+  let track: HTMLElement;
   let readout: HTMLOutputElement;
 
   const context = (lightTMin: number) => ({
@@ -33,6 +34,9 @@ describe("light rail bounds (R7, KTD8)", () => {
     rail = createLightRail({ onChange: () => undefined });
     document.body.replaceChildren(rail.element);
     slider = rail.element.querySelector<HTMLInputElement>('input[type="range"]')!;
+    // The amber fill fraction lives on the track: the drawn line (.light-line)
+    // is the slider's sibling, so the slider's own style cannot carry it.
+    track = rail.element.querySelector<HTMLElement>(".rail-track")!;
     readout = rail.element.querySelector("output")!;
   });
 
@@ -43,7 +47,7 @@ describe("light rail bounds (R7, KTD8)", () => {
 
     rail.reflect(-58);
     expect(slider.value).toBe("-58");
-    expect(slider.style.getPropertyValue("--p")).toBe("0.0%");
+    expect(track.style.getPropertyValue("--p")).toBe("0.0%");
     // 58 minutes before 7:05 AM, from the ALMANAC's crossing.
     expect(readout.textContent).toBe("6:07 AM · 58 min before");
   });
@@ -51,14 +55,14 @@ describe("light rail bounds (R7, KTD8)", () => {
   it("re-derives the fill fraction against the current floor", () => {
     rail.setContext(context(-45));
     rail.reflect(-15);
-    expect(slider.style.getPropertyValue("--p")).toBe("50.0%");
+    expect(track.style.getPropertyValue("--p")).toBe("50.0%");
     rail.reflect(LIGHT_T_MAX);
-    expect(slider.style.getPropertyValue("--p")).toBe("100.0%");
+    expect(track.style.getPropertyValue("--p")).toBe("100.0%");
 
     // A morning that reaches further back moves the whole scale under it.
     rail.setContext(context(-105));
     rail.reflect(-45);
-    expect(slider.style.getPropertyValue("--p")).toBe("50.0%");
+    expect(track.style.getPropertyValue("--p")).toBe("50.0%");
   });
 
   it("clamps a position left over from a deeper morning", () => {
@@ -67,7 +71,7 @@ describe("light rail bounds (R7, KTD8)", () => {
     rail.setContext(context(-30));
     expect(slider.value).toBe("-30");
     expect(readout.textContent).toContain("30 min before");
-    expect(slider.style.getPropertyValue("--p")).toBe("0.0%");
+    expect(track.style.getPropertyValue("--p")).toBe("0.0%");
   });
 
   it("still names t = 0 first light, whatever the floor is", () => {

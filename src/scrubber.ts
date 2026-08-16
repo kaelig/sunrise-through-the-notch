@@ -1,11 +1,9 @@
 /**
  * The MORNING rail (R2, date-scrub Key Decision): an `input[type=range]`
  * snapped to whole days across the almanac span, prev/next-day buttons, a
- * native `input[type=date]` for jumping straight to a date, optional
- * Today / Best-morning jumps, and the sky's pause toggle (R8, WCAG 2.2.2 —
- * every ambient motion on the page answers to it). The ten computed alignment
- * windows render as ticks on the rail, so the mornings are visible from five
- * years away.
+ * native `input[type=date]` for jumping straight to a date, and optional
+ * Today / Best-morning jumps. The ten computed alignment windows render as
+ * ticks on the rail, so the mornings are visible from five years away.
  * Out-of-range requests clamp to the almanac bounds and are announced through
  * an aria-live status region.
  *
@@ -55,11 +53,6 @@ export interface ScrubberOptions {
   resolveBestDate?: (currentDate: string) => string;
   /** An extra rail (the light rail) rendered under the morning rail. */
   extraRail?: HTMLElement;
-  /**
-   * Renders the sky's pause toggle at the end of the jump row (R8, WCAG
-   * 2.2.2). `onToggle` receives the state the visitor just asked for.
-   */
-  ambient?: { onToggle: (paused: boolean) => void };
 }
 
 export interface Scrubber {
@@ -68,14 +61,6 @@ export interface Scrubber {
   getDate(): string;
   /** Selects a date programmatically (clamped, no onDateChange call). */
   setDate(date: string): void;
-  /**
-   * Shows or hides the pause toggle (R8). Under reduced motion the sky is
-   * already still, so there is nothing left to pause and the control leaves
-   * the page rather than sitting there doing nothing. Its pressed state is
-   * kept while it is away, and is what the sky returns to. A no-op when no
-   * `ambient` option was given.
-   */
-  setAmbientControlVisible(visible: boolean): void;
 }
 
 /** Human-readable form of a YYYY-MM-DD calendar date. */
@@ -308,28 +293,6 @@ export function createScrubber(options: ScrubberOptions): Scrubber {
     jump.append(best);
   }
 
-  /* --- the sky's pause toggle (R8, WCAG 2.2.2) ----------------------- */
-  // Last in the row, and in the row's one shared button style: stopping the
-  // sky is a jump-row action like any other, not a special control.
-  const ambient = options.ambient;
-  let pause: HTMLButtonElement | null = null;
-  if (ambient) {
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "scrub-pause";
-    // The name says what the control IS, so it never changes underfoot — the
-    // pressed state is aria-pressed's job, and the amber wash's.
-    toggle.textContent = "Pause the sky";
-    toggle.setAttribute("aria-pressed", "false");
-    toggle.addEventListener("click", () => {
-      const paused = toggle.getAttribute("aria-pressed") !== "true";
-      toggle.setAttribute("aria-pressed", String(paused));
-      ambient.onToggle(paused);
-    });
-    jump.append(toggle);
-    pause = toggle;
-  }
-
   const rails = document.createElement("div");
   rails.className = "rails";
   rails.append(rail);
@@ -346,9 +309,6 @@ export function createScrubber(options: ScrubberOptions): Scrubber {
     setDate: (date: string) => {
       index = clampIndex(indexOfDate(startDate, date));
       render();
-    },
-    setAmbientControlVisible: (visible: boolean) => {
-      if (pause) pause.hidden = !visible;
     },
   };
 }

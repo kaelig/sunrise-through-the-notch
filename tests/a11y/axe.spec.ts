@@ -164,19 +164,6 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expectNoAxeViolations(page);
   });
 
-  // The pressed pause toggle is the one control that carries the amber wash
-  // behind body ink, so its contrast is scanned in both schemes rather than
-  // reasoned about (R8).
-  test(`axe WCAG 2.2 AA, sky paused, ${colorScheme} scheme: zero violations`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme });
-    await openInWindow(page);
-    const pause = page.locator(".scrub-pause");
-    await pause.click();
-    await expect(pause).toHaveAttribute("aria-pressed", "true");
-    await expectNoAxeViolations(page);
-  });
 }
 
 test("scrubber is keyboard-only operable in focus order at 360px", async ({
@@ -214,12 +201,10 @@ test("scrubber is keyboard-only operable in focus order at 360px", async ({
     focused = await focusedClass(page);
   }
 
-  // ...then the jump buttons, with the sky's pause toggle last (R8).
+  // ...then the jump buttons.
   expect(focused).toBe("scrub-today");
-  for (const className of ["scrub-best", "scrub-pause"]) {
-    await page.keyboard.press("Tab");
-    expect(await focusedClass(page)).toBe(className);
-  }
+  await page.keyboard.press("Tab");
+  expect(await focusedClass(page)).toBe("scrub-best");
 
   // Every scrub control keeps a >= 44px hit target at 360px (R8).
   for (const selector of [
@@ -229,7 +214,6 @@ test("scrubber is keyboard-only operable in focus order at 360px", async ({
     ".scrub-picker",
     ".scrub-today",
     ".scrub-best",
-    ".scrub-pause",
   ]) {
     const box = await page.locator(selector).boundingBox();
     expect(box, selector).not.toBeNull();
@@ -256,45 +240,27 @@ test("scrubber is keyboard-only operable in focus order at 360px", async ({
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("every ambient motion is pausable, and reduced motion goes live (R8)", async ({
+test("reduced motion stills every ambient motion, and goes live (R8)", async ({
   page,
 }) => {
   await openInWindow(page);
 
-  const pause = page.locator(".scrub-pause");
   const staticClouds = page.locator(".clouds.clouds--static");
   const staticStars = page.locator("g.stars.stars--static");
-  // The toggle pauses; only the preference switches the animations off.
-  const pausedClouds = page.locator(".clouds.clouds--paused");
-  const pausedStars = page.locator("g.stars.stars--paused");
 
-  await expect(pause).toBeVisible();
-  await expect(pause).toHaveAttribute("aria-pressed", "false");
   await expect(staticClouds).toHaveCount(0);
-  await expect(pausedClouds).toHaveCount(0);
+  await expect(staticStars).toHaveCount(0);
 
-  // WCAG 2.2.2: one in-page control stops the drift, the twinkle and the
-  // shooting stars together, without renaming itself as it goes.
-  await pause.click();
-  await expect(pause).toHaveAttribute("aria-pressed", "true");
-  await expect(pause).toHaveAccessibleName("Pause the sky");
-  await expect(pausedClouds).toHaveCount(1);
-  await expect(pausedStars).toHaveCount(1);
-  await expect(page.locator(".shooting-star")).toHaveCount(0);
-
-  await pause.click();
-  await expect(pause).toHaveAttribute("aria-pressed", "false");
-  await expect(pausedClouds).toHaveCount(0);
-  await expect(pausedStars).toHaveCount(0);
-
-  // No reload: switching the OS preference on stills the sky and takes the
-  // control off the page, because by then there is nothing left to pause.
+  // No reload: switching the OS preference on stills the drift and the
+  // twinkle in the page that is already open. (The streak scheduler stopping
+  // is not assertable here — a streak is 8–20s away, so any count check would
+  // pass whether or not the scheduler ran; src/scene.test.ts pins it on fake
+  // timers instead.)
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(pause).toBeHidden();
   await expect(staticClouds).toHaveCount(1);
   await expect(staticStars).toHaveCount(1);
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect(pause).toBeVisible();
   await expect(staticClouds).toHaveCount(0);
+  await expect(staticStars).toHaveCount(0);
 });

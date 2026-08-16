@@ -65,13 +65,21 @@ export function createLightRail(options: LightRailOptions): LightRail {
   const track = document.createElement("div");
   track.className = "rail-track";
 
+  // The drawn line lives on its own element with the same insets as the
+  // morning rail's tick baseline, so the two rails' lines are exactly the
+  // same width; the native slider track stays transparent (see styles.css).
+  const line = document.createElement("div");
+  line.className = "light-line";
+  line.setAttribute("aria-hidden", "true");
+  line.append(document.createElement("i"));
+
   const slider = document.createElement("input");
   slider.type = "range";
   slider.id = sliderId;
   slider.max = String(LIGHT_T_MAX);
   slider.step = "1";
   slider.className = "light-slider";
-  track.append(slider);
+  track.append(line, slider);
 
   const readout = document.createElement("output");
   readout.className = "rail-read light-read";
@@ -108,7 +116,8 @@ export function createLightRail(options: LightRailOptions): LightRail {
         ? "the moment the sun's upper limb reaches the ridge"
         : `${Math.abs(t)} minutes ${t < 0 ? "before" : "after"} the sun reaches the ridge`,
     );
-    slider.style.setProperty(
+    // On the track, not the slider: the line that reads it is a sibling.
+    track.style.setProperty(
       "--p",
       `${(((t - floor) / (LIGHT_T_MAX - floor)) * 100).toFixed(1)}%`,
     );
