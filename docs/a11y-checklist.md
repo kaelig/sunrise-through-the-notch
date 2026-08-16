@@ -65,6 +65,58 @@ luminance — each sRGB channel c/255, then c/12.92 if c ≤ 0.04045 else
       bounds and out-of-range picker dates clamp with an announcement
       (covered by `src/scrubber.test.ts`).
 
+## Ambient sky motion (added with the animated weather sky; R8)
+
+The sections above predate the drifting clouds, the star twinkle and the
+shooting stars. These rows cover the motion those added.
+
+- [ ] **WCAG 2.2.2 Pause, Stop, Hide — NOT met (Level A).** The three cloud
+      decks' drift, the star twinkle and the shooting stars all start
+      automatically, loop past five seconds, and run beside the page's real
+      content. The `Pause the sky` toggle was that mechanism and was removed
+      on 2026-08-15 at the owner's request; nothing replaced it. The only
+      remaining stillness comes from `prefers-reduced-motion`, which is a
+      user-agent preference rather than the in-page mechanism 2.2.2 asks for,
+      so it does not close this. Reopen by restoring the toggle (git history
+      carries the whole control: scrubber button, `scene.setAmbientPaused`,
+      the `--paused` CSS classes) or by shipping another in-page stop.
+- [x] The light itself — the entrance and the light rail — clears 2.2.2 on its
+      own, on two different grounds, and both are unaffected by the removal.
+      The rail is visitor-driven: it moves only while a hand is on it.
+      The entrance is not: it auto-starts on load and runs about 5.5 seconds
+      on the window peaks the page opens on (a 900 ms dwell in the dark, then
+      a ~4.6 s rise), reaching about 7.3 seconds on the deepest morning in the
+      almanac's five years. It does not loop, and user input does not
+      interrupt it — moving the light rail mid-entrance is overwritten by the
+      next frame of the sweep, so it rests on 2.2.2's exception for motion
+      that is essential: this is the page's single authored loading moment,
+      the one time the sky is shown coming up rather than scrubbed to. Under
+      `prefers-reduced-motion` it is skipped outright (the light renders at
+      rest), and the preference arriving mid-sweep ends it on the spot.
+- [x] **Reduced motion needs no reload.** Flipping the OS-level
+      `prefers-reduced-motion` switch under an open page stills the sky on the
+      spot; flipping it back hands the motion straight back. Switching it on
+      mid-entrance lands the light at rest instead of finishing the sweep.
+      Evidence: emulated live in a real browser by `tests/a11y/axe.spec.ts`
+      ("reduced motion stills every ambient motion, and goes live"), and unit-
+      tested against a live media query in `src/scene.test.ts` ("live reduced
+      motion") — which also pins the streak scheduler on fake timers, the one
+      thing the browser test cannot observe. `src/scrubber.test.ts` ("reports
+      reduced motion from the media query") covers the query read itself.
+      All passing 2026-08-15.
+- [x] The ambient motion costs nothing it does not have to (2.2.2 aside): the
+      twinkle is CSS switched off with an explicit `animation: none` (never the
+      global 0.01ms clamp, which would turn an infinite animation into a
+      strobe), and the streaks are `setTimeout`-scheduled with no standing
+      `requestAnimationFrame` — the scheduler also suspends while the tab is
+      hidden, so a backgrounded page has no timer pending at all.
+- [x] **Tab order, current.** Supersedes the older keyboard-only row above:
+      morning slider → light slider → `− day` → `+ day` → date picker (which
+      owns its own month/day/year stops) → `Today` → `Best morning`. Every one
+      of those keeps a ≥ 44×44 px hit target at a 360 px viewport with no
+      horizontal overflow. Evidence: same spec file, "scrubber is
+      keyboard-only operable in focus order at 360px", passing 2026-08-15.
+
 ## VoiceOver spot-checks (owner: needs a human with macOS/iOS VoiceOver)
 
 - [ ] With VoiceOver on, focus the "Sunrise date" slider and step with

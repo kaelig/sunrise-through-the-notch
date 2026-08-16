@@ -35,6 +35,9 @@ public/social-card.png
 # Terrain tile scratch cache (U2)
 .tiles-cache
 
+# Open-Meteo archive scratch cache (R5 climatology)
+.climatology-cache
+
 # Playwright
 test-results
 playwright-report

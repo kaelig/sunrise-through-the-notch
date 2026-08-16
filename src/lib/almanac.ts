@@ -149,6 +149,17 @@ export function enumerateCalendarDates(
 }
 
 /**
+ * `date` moved `days` calendar days, YYYY-MM-DD. Pure UTC arithmetic, which is
+ * what makes it safe for calendar dates: they carry no zone of their own, so
+ * shifting them must never consult one.
+ */
+export function shiftCalendarDate(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
  * Formatters are expensive to construct and are keyed only by time zone here,
  * so they are built once. `zonedMidnightUtc` alone would otherwise build two
  * per call, on the client's date-scrub path.
@@ -365,11 +376,9 @@ export function maxDailyDriftNearWindows(
   }
   const near = new Set<string>();
   for (const window of almanac.windows) {
-    const from = new Date(Date.parse(`${window.firstDate}T00:00:00Z`) - paddingDays * DAY_MS);
-    const to = new Date(Date.parse(`${window.lastDate}T00:00:00Z`) + paddingDays * DAY_MS);
     for (const date of enumerateCalendarDates(
-      from.toISOString().slice(0, 10),
-      to.toISOString().slice(0, 10),
+      shiftCalendarDate(window.firstDate, -paddingDays),
+      shiftCalendarDate(window.lastDate, paddingDays),
     )) {
       near.add(date);
     }

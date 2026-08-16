@@ -5,9 +5,13 @@
  * moment the published time names. The readout shows the resulting local
  * clock time (from the almanac's crossing, never client astronomy) plus the
  * relative offset.
+ *
+ * The track's lower end belongs to the morning, not to the rail: the scene
+ * derives how far back this date can go before the sky stops changing, and
+ * hands it over with the crossing (R7, KTD8).
  */
 
-import { LIGHT_T_MAX, LIGHT_T_MIN, REST_LIGHT_T } from "./scene.ts";
+import { LIGHT_T_MAX, LIGHT_T_MIN, REST_LIGHT_T, clampLightT } from "./scene.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -17,6 +21,12 @@ export interface LightRailContext {
   /** The selected morning's published crossing instant, or null. */
   crossingUtc: string | null;
   timeZone: string;
+  /**
+   * How far back this morning reaches, minutes relative to the crossing
+   * (R7, KTD8). The scene derives it from the sun's own path, so the rail's
+   * lower bound is real darkness on THIS date rather than a fixed constant.
+   */
+  lightTMin: number;
 }
 
 export interface LightRailOptions {
@@ -55,14 +65,21 @@ export function createLightRail(options: LightRailOptions): LightRail {
   const track = document.createElement("div");
   track.className = "rail-track";
 
+  // The drawn line lives on its own element with the same insets as the
+  // morning rail's tick baseline, so the two rails' lines are exactly the
+  // same width; the native slider track stays transparent (see styles.css).
+  const line = document.createElement("div");
+  line.className = "light-line";
+  line.setAttribute("aria-hidden", "true");
+  line.append(document.createElement("i"));
+
   const slider = document.createElement("input");
   slider.type = "range";
   slider.id = sliderId;
-  slider.min = String(LIGHT_T_MIN);
   slider.max = String(LIGHT_T_MAX);
   slider.step = "1";
   slider.className = "light-slider";
-  track.append(slider);
+  track.append(line, slider);
 
   const readout = document.createElement("output");
   readout.className = "rail-read light-read";
@@ -70,11 +87,21 @@ export function createLightRail(options: LightRailOptions): LightRail {
 
   element.append(label, track, readout);
 
-  let context: LightRailContext = { crossingUtc: null, timeZone: "UTC" };
+  let context: LightRailContext = {
+    crossingUtc: null,
+    timeZone: "UTC",
+    lightTMin: LIGHT_T_MIN,
+  };
   let current = REST_LIGHT_T;
 
   const render = (): void => {
-    const t = Math.round(current);
+    const floor = context.lightTMin;
+    // A morning that reaches less far back than the last one cannot leave the
+    // thumb outside its own track.
+    // Round first: the rail's steps are whole minutes, and the clamp is the
+    // scene's own, so the thumb can never sit where the light may not go.
+    const t = clampLightT(Math.round(current), floor);
+    slider.min = String(floor);
     slider.value = String(t);
     const rel =
       t === 0 ? "first light" : t < 0 ? `${-t} min before` : `${t} min after`;
@@ -89,9 +116,10 @@ export function createLightRail(options: LightRailOptions): LightRail {
         ? "the moment the sun's upper limb reaches the ridge"
         : `${Math.abs(t)} minutes ${t < 0 ? "before" : "after"} the sun reaches the ridge`,
     );
-    slider.style.setProperty(
+    // On the track, not the slider: the line that reads it is a sibling.
+    track.style.setProperty(
       "--p",
-      `${(((t - LIGHT_T_MIN) / (LIGHT_T_MAX - LIGHT_T_MIN)) * 100).toFixed(1)}%`,
+      `${(((t - floor) / (LIGHT_T_MAX - floor)) * 100).toFixed(1)}%`,
     );
   };
 

@@ -136,6 +136,10 @@ async function openAstronomyOnly(page: Page): Promise<void> {
   await expect(page.locator(".verdict-feed-link")).toBeVisible();
 }
 
+/** The class of whatever Tab has landed on, for focus-order assertions. */
+const focusedClass = (page: Page): Promise<string> =>
+  page.evaluate(() => document.activeElement?.className ?? "");
+
 async function expectNoAxeViolations(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page })
     .withTags(WCAG_22_AA_TAGS)
@@ -159,6 +163,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await openAstronomyOnly(page);
     await expectNoAxeViolations(page);
   });
+
 }
 
 test("scrubber is keyboard-only operable in focus order at 360px", async ({
@@ -173,9 +178,7 @@ test("scrubber is keyboard-only operable in focus order at 360px", async ({
   let reachedScrubber = false;
   for (let i = 0; i < 10 && !reachedScrubber; i += 1) {
     await page.keyboard.press("Tab");
-    reachedScrubber =
-      (await page.evaluate(() => document.activeElement?.className ?? "")) ===
-      "scrub-slider";
+    reachedScrubber = (await focusedClass(page)) === "scrub-slider";
   }
   expect(reachedScrubber, "Tab reaches the morning rail's slider").toBe(true);
 
@@ -187,11 +190,21 @@ test("scrubber is keyboard-only operable in focus order at 360px", async ({
     "scrub-picker",
   ]) {
     await page.keyboard.press("Tab");
-    const focused = await page.evaluate(
-      () => document.activeElement?.className ?? "",
-    );
-    expect(focused).toBe(className);
+    expect(await focusedClass(page)).toBe(className);
   }
+
+  // The native date field owns Tab stops of its own (month, day, year), so
+  // step out of it before the rest of the row.
+  let focused = "scrub-picker";
+  for (let i = 0; i < 6 && focused === "scrub-picker"; i += 1) {
+    await page.keyboard.press("Tab");
+    focused = await focusedClass(page);
+  }
+
+  // ...then the jump buttons.
+  expect(focused).toBe("scrub-today");
+  await page.keyboard.press("Tab");
+  expect(await focusedClass(page)).toBe("scrub-best");
 
   // Every scrub control keeps a >= 44px hit target at 360px (R8).
   for (const selector of [
@@ -199,6 +212,8 @@ test("scrubber is keyboard-only operable in focus order at 360px", async ({
     ".scrub-next",
     ".scrub-slider",
     ".scrub-picker",
+    ".scrub-today",
+    ".scrub-best",
   ]) {
     const box = await page.locator(selector).boundingBox();
     expect(box, selector).not.toBeNull();
@@ -223,4 +238,29 @@ test("scrubber is keyboard-only operable in focus order at 360px", async ({
     return root.scrollWidth - root.clientWidth;
   });
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("reduced motion stills every ambient motion, and goes live (R8)", async ({
+  page,
+}) => {
+  await openInWindow(page);
+
+  const staticClouds = page.locator(".clouds.clouds--static");
+  const staticStars = page.locator("g.stars.stars--static");
+
+  await expect(staticClouds).toHaveCount(0);
+  await expect(staticStars).toHaveCount(0);
+
+  // No reload: switching the OS preference on stills the drift and the
+  // twinkle in the page that is already open. (The streak scheduler stopping
+  // is not assertable here — a streak is 8–20s away, so any count check would
+  // pass whether or not the scheduler ran; src/scene.test.ts pins it on fake
+  // timers instead.)
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(staticClouds).toHaveCount(1);
+  await expect(staticStars).toHaveCount(1);
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(staticClouds).toHaveCount(0);
+  await expect(staticStars).toHaveCount(0);
 });

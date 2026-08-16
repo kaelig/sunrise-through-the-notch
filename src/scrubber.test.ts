@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { Almanac } from "./lib/almanac.ts";
 import type { ObserverLocation } from "./lib/astronomy.ts";
 import type { HorizonProfile } from "./lib/horizon.ts";
-import { createScene } from "./scene.ts";
+import { createScene, type SceneMediaQuery, type SceneView } from "./scene.ts";
 import { createScrubber, type Scrubber } from "./scrubber.ts";
 
 /* ------------------------------------------------------------------ */
@@ -67,7 +67,7 @@ function day(
   return { date, crossingUtc, crossingAzimuthDeg, score, windowId: null };
 }
 
-function makeScene(matchMedia?: (query: string) => { matches: boolean }) {
+function makeScene(matchMedia?: (query: string) => SceneMediaQuery): SceneView {
   return createScene({
     profile: fixtureProfile,
     almanac: fixtureAlmanac,
@@ -277,3 +277,7 @@ describe("scene", () => {
     expect(makeScene(() => ({ matches: false })).reducedMotion).toBe(false);
   });
 });
+
+/* What the preference then DOES to the sky — the --static classes, the streak
+   scheduler, the entrance — is the scene's own behaviour, and is covered
+   against a live query in src/scene.test.ts ("live reduced motion"). */

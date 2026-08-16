@@ -14,6 +14,7 @@ npm run lint         # oxlint via vite-plus
 npm run build        # typecheck + almanac + social card + bundle into dist/
 npm run test:a11y    # Playwright + axe WCAG 2.2 AA gate (needs a build served)
 npm run horizon      # terrain pipeline (see below — rarely needed)
+npm run climatology  # past-mornings clear share from the ERA5 archive (see below)
 ```
 
 ## Before launch: validate the geometry (F3)
@@ -36,15 +37,15 @@ The homepage shows a "geometry not yet validated" banner until you finish this. 
 
 `npm run horizon` regenerates `data/horizon.json` and `data/candidates.json` from AWS Terrarium elevation tiles. You only need it if `config/viewpoint.json` changes — the artifacts are committed, so normal builds and deploys never touch tiles. Tiles are cached in `.tiles-cache/` (gitignored); reruns read the cache and never refetch. The script prints the candidate list and flags which candidate contains the seed bearing; if it finds no candidate at all, stop and investigate before deploying.
 
-## Filling in real climatology (R5)
+## Climatology (R5)
 
-`config/climatology.json` ships with placeholders, and the site renders a visible placeholder marker instead of copy until you replace them. For each window season (`spring` for late March, `fall` for mid September), compute the clear-morning share once, offline, from any historical source you trust — e.g. count clear-at-sunrise mornings in past NWS/Open-Meteo archive data for those weeks. Then replace each `copy` string with a plain sentence like:
+`npm run climatology` computes the real clear-morning share for both window seasons and writes `config/climatology.json`, which is committed — normal builds and deploys never touch the archive. The script re-derives each of the last ten years' alignment windows from the committed horizon profile (the same astronomy and scoring the almanac uses), pulls hourly cloud layers for the three sightline points from the keyless Open-Meteo ERA5 archive, and scores every historical window morning with the live verdict's own math — worst point along the sightline decides, and "clear" means the same clear-go tier (clearness ≥ 70) the forecast uses. Responses are cached in `.climatology-cache/` (gitignored), so reruns are offline. Rerun it about once a year, or whenever the notch or viewpoint changes, and commit the result.
 
-```
-"Late-March mornings here are clear about one in four."
-```
+The written file carries the generated copy sentence, the counted figures, and a per-morning tier matrix the homepage renders as a decorative field of dots. The site always labels all of it as climatology, never as a forecast. You can still hand-edit each `copy` sentence, but never invent numbers, and don't start the string with `PLACEHOLDER` — that's the visible-placeholder trigger the UI falls back to until the script has run. The script refuses to write anything when a season's archive data is too thin to state a figure honestly.
 
-The site always labels this as climatology, never as a forecast. Don't start the string with `PLACEHOLDER` — that's the marker trigger.
+## Previewing cloud rendering (`?sky=`)
+
+The sky only paints clouds for mornings the live forecast covers, which makes the rendering hard to eyeball on demand. Append `?sky=<preset>` to any page URL to paint a chosen cloud state on every morning: `clear`, `veil`, `scattered`, `broken`, `marine`, or `overcast` — or pass explicit layer covers as `?sky=<low>,<mid>,<high>` percentages (e.g. `?sky=85,10,0`). The override runs through the live outlook math, so it shows exactly what a forecast with those layers would paint, and the page shows a visible "Test sky" marker whenever it is active so a screenshot can never pass as a real forecast. Anything unparseable is ignored.
 
 ## Setting the production host
 
