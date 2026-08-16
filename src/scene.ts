@@ -47,6 +47,8 @@ import {
   cloudBands,
   cloudCoverage,
   cloudPuffs,
+  ridgeObscuration,
+  sheetOpacity,
   starTransmittance,
   sunTransmittance,
   visiblePuffCount,
@@ -219,13 +221,6 @@ export interface SceneView {
   getLightBounds(): { min: number; max: number };
   /** The sun altitude the current frame is painted from, degrees. */
   getSunAltitude(): number;
-  /**
-   * Stops or restarts the scene's ambient motion — cloud drift, star twinkle
-   * and shooting stars — leaving the light itself alone. Reduced motion wins
-   * over it: while the preference is set the sky is still whatever this says,
-   * and this is the state the sky returns to when the preference lifts.
-   */
-  setAmbientPaused(paused: boolean): void;
   /** The current view mapping (for tests): degrees in frame and its center. */
   getView(): { spanDeg: number; centerAz: number };
   /**
@@ -371,9 +366,10 @@ export function createScene(options: SceneOptions): SceneView {
         return node;
       }),
     );
+    band.style.setProperty("--cb-sheet", "0");
     band.append(drift);
     clouds.append(band);
-    return { id, puffs, total: field.length };
+    return { id, band, puffs, total: field.length };
   });
 
   const bloom = document.createElement("div");
@@ -437,7 +433,22 @@ export function createScene(options: SceneOptions): SceneView {
   const clipUse = svgElement("use");
   clipUse.setAttribute("href", "#terrain-shape");
   clip.append(clipUse);
-  defs.append(rimGrad, sunGrad, hazeBlur, rimBlur, clip);
+  // The murk gradient (R1): the weather's veil over the ridge, the sky's own
+  // horizon color, full at the crest and gone partway down the face — the far
+  // range vanishes into cover while the foreground keeps the land's ground.
+  const murkGrad = document.createElementNS(SVG_NS, "linearGradient");
+  murkGrad.id = "murk-grad";
+  murkGrad.setAttribute("gradientUnits", "userSpaceOnUse");
+  murkGrad.setAttribute("x1", "0");
+  murkGrad.setAttribute("x2", "0");
+  const murkTop = document.createElementNS(SVG_NS, "stop");
+  murkTop.setAttribute("offset", "0");
+  murkTop.setAttribute("stop-opacity", "1");
+  const murkBottom = document.createElementNS(SVG_NS, "stop");
+  murkBottom.setAttribute("offset", "1");
+  murkBottom.setAttribute("stop-opacity", "0");
+  murkGrad.append(murkTop, murkBottom);
+  defs.append(rimGrad, sunGrad, hazeBlur, rimBlur, clip, murkGrad);
 
   const stars = svgElement("g", "stars");
   stars.setAttribute("aria-hidden", "true");
@@ -462,6 +473,12 @@ export function createScene(options: SceneOptions): SceneView {
   trackBelow.setAttribute("fill", "none");
   trackBelow.setAttribute("clip-path", "url(#below-ridge)");
   const notchMark = svgElement("line", "notch-mark");
+  // Above the terrain and its rim (they are what it hides), below the dashed
+  // track and the notch mark — the instrument's annotations stay legible even
+  // when the weather has taken the mountain.
+  const murkShape = svgElement("path", "ridge-murk");
+  murkShape.setAttribute("fill", "url(#murk-grad)");
+  murkShape.setAttribute("opacity", "0");
 
   svg.append(
     defs,
@@ -472,6 +489,7 @@ export function createScene(options: SceneOptions): SceneView {
     terrainShape,
     rimSoft,
     rimSharp,
+    murkShape,
     trackBelow,
     notchMark,
   );
@@ -628,6 +646,13 @@ export function createScene(options: SceneOptions): SceneView {
       deck.puffs.forEach((puff, index) => {
         puff.style.setProperty("--cp-on", index % deck.total < visible ? "1" : "0");
       });
+      // Past scattered cover the deck closes into a continuous sheet — ten
+      // puffs cannot say "overcast"; an edge-to-edge wash under the same
+      // alpha cap can.
+      deck.band.style.setProperty(
+        "--cb-sheet",
+        (cover ? sheetOpacity(cover[deck.id]) : 0).toFixed(3),
+      );
     }
   }
 
@@ -831,6 +856,24 @@ export function createScene(options: SceneOptions): SceneView {
     rimSoft.setAttribute("d", ridgeLine);
     rimSharp.setAttribute("d", ridgeLine);
 
+    // The weather's murk over the ridge (R1): heavy cover swallows the far
+    // range the way it really does here. The veil wears the low deck's own
+    // cool tint — cover carries no warmth (KTD4) — full from the crest down
+    // to the ridge line, gone a third of a viewport below it, so the land
+    // block underneath keeps its own ground.
+    const murk = weather ? ridgeObscuration(weather) : 0;
+    murkShape.setAttribute("opacity", murk.toFixed(3));
+    if (murk > 0) {
+      murkShape.setAttribute("d", `${d}L${w} ${floor}L0 ${floor}Z`);
+      // Everything above y1 clamps to the full stop, so the whole crest is
+      // veiled; the fade only runs below the ridge line.
+      murkGrad.setAttribute("y1", ridgeY.toFixed(1));
+      murkGrad.setAttribute("y2", (ridgeY + h * 0.33).toFixed(1));
+      const murkColor = bands?.low.tint ?? stops[2] ?? "#171e30";
+      murkTop.setAttribute("stop-color", murkColor);
+      murkBottom.setAttribute("stop-color", murkColor);
+    }
+
     /* --- the sun and its track ------------------------------------- */
     const sunX = X(sun.az);
     const sunY = Y(sun.alt);
@@ -847,16 +890,30 @@ export function createScene(options: SceneOptions): SceneView {
       );
 
       // The track runs from ~150px under the ridge (dashed, read as "behind
-      // the mountain") to well up into the sky.
+      // the mountain") to well up into the sky. The rise path curves, so a
+      // straight chord between the ends would leave the disc visibly off the
+      // line; the path is sampled from the model itself, anchored so one
+      // vertex lands exactly on lightT — the same point the disc is drawn at.
       const rest = model.at(0);
       const tLow = Math.max(
         lightFloor + 1,
         (lowest - 150 / pxPerAlt - rest.alt) / model.altRatePerMin,
       );
-      // The bright end of the track is the sun itself: already computed above.
-      const a = tLow < lightT ? model.at(tLow) : sun;
-      const b = model.at(lightT + 52);
-      const track = `M${X(a.az).toFixed(1)} ${Y(a.alt).toFixed(1)}L${X(b.az).toFixed(1)} ${Y(b.alt).toFixed(1)}`;
+      const TRACK_STEP = 6;
+      const t0 = Math.min(tLow, lightT);
+      const ts: number[] = [];
+      for (let t = lightT; t > t0; t -= TRACK_STEP) ts.push(t);
+      ts.push(t0);
+      ts.reverse();
+      for (let t = lightT + TRACK_STEP; t < lightT + 52; t += TRACK_STEP) {
+        ts.push(t);
+      }
+      ts.push(lightT + 52);
+      let track = "";
+      for (const t of ts) {
+        const p = t === lightT ? sun : model.at(t);
+        track += `${track ? "L" : "M"}${X(p.az).toFixed(1)} ${Y(p.alt).toFixed(1)}`;
+      }
       trackFull.setAttribute("d", track);
       trackBelow.setAttribute("d", track);
     } else {
@@ -976,9 +1033,8 @@ export function createScene(options: SceneOptions): SceneView {
 
   /* R10: no persistent rAF for any of this. The twinkle is CSS, and a streak
      is one scheduled, self-removing element — nothing runs between them, and
-     a hidden tab or a paused scene has no timer pending at all. */
+     a hidden tab has no timer pending at all. */
 
-  let ambientPaused = false;
   let nextStreak: ReturnType<typeof setTimeout> | null = null;
   let streakNode: SVGLineElement | null = null;
   let streakSweep: ReturnType<typeof setTimeout> | null = null;
@@ -986,21 +1042,15 @@ export function createScene(options: SceneOptions): SceneView {
   const pageHidden = (): boolean => document.visibilityState === "hidden";
 
   /** Whether ambient motion should be running at all right now. */
-  const ambientRuns = (): boolean =>
-    !reducedMotion && !ambientPaused && !pageHidden();
+  const ambientRuns = (): boolean => !reducedMotion && !pageHidden();
 
   /**
-   * Two different kinds of stillness, and they are not interchangeable.
-   * Reduced motion means the animation must not exist (R8: switched off, not
-   * sped up — the global clamp would strobe it). A pause means the visitor
-   * asked the sky to hold still, so the breath and the drift PAUSE where they
-   * stand and resume from there rather than restarting from keyframe zero.
+   * Reduced motion's stillness: the animation must not exist (R8: switched
+   * off, not sped up — the global clamp would strobe it).
    */
   function applyStillness(): void {
     clouds.classList.toggle("clouds--static", reducedMotion);
     stars.classList.toggle("stars--static", reducedMotion);
-    clouds.classList.toggle("clouds--paused", ambientPaused);
-    stars.classList.toggle("stars--paused", ambientPaused);
   }
 
   function clearStreak(): void {
@@ -1058,8 +1108,8 @@ export function createScene(options: SceneOptions): SceneView {
           () => undefined,
         );
     }
-    // A paused animation never finishes, so the promise above can never be
-    // the only thing holding the node: this timer always outlives the sweep.
+    // A throttled animation may never finish, so the promise above can never
+    // be the only thing holding the node: this timer always outlives the sweep.
     streakSweep = setTimeout(() => {
       streakSweep = null;
       if (streakNode === line) clearStreak();
@@ -1090,8 +1140,7 @@ export function createScene(options: SceneOptions): SceneView {
 
   /**
    * The preference changed while the page was open (R8). Ambient motion stops
-   * or resumes on the spot — resuming to whatever the pause control last
-   * asked for, which `ambientPaused` has been holding all along.
+   * or resumes on the spot, with no reload.
    */
   function setReducedMotion(reduced: boolean): void {
     if (reduced === reducedMotion) return;
@@ -1187,12 +1236,6 @@ export function createScene(options: SceneOptions): SceneView {
     hasCrossing: () => model.hasCrossing,
     getLightBounds: () => ({ min: lightFloor, max: LIGHT_T_MAX }),
     getSunAltitude: () => sunAltitude,
-    setAmbientPaused(paused: boolean): void {
-      ambientPaused = paused;
-      applyStillness();
-      if (ambientRuns()) scheduleStreak();
-      else suspendStreaks();
-    },
     getView: () => ({ spanDeg: span, centerAz: viewCenter }),
     measure,
     draw,

@@ -27,6 +27,7 @@ import { createValidationBanner } from "./banner.ts";
 import { createLightRail } from "./light-rail.ts";
 import { parseNotchConfig, resolveNotch } from "./lib/notch-config.ts";
 import { createScene, REST_LIGHT_T } from "./scene.ts";
+import { skyOverrideFromSearch } from "./lib/sky-test.ts";
 import { createScrubber } from "./scrubber.ts";
 import { createVerdictPanel } from "./verdict-panel.ts";
 
@@ -87,8 +88,12 @@ export function mountApp(root: HTMLElement): void {
   sceneHeadline.className = "scene-headline";
   sceneHeadline.id = "scene-headline";
   sceneHeadline.textContent = "Reading the morning…";
+  // The morning the headline is talking about, set into the sky with it. Large
+  // text on purpose: the upper sky only guarantees 3:1 (tests/contrast-tokens).
+  const sceneDateline = document.createElement("p");
+  sceneDateline.className = "scene-date";
   verdictSection.setAttribute("aria-labelledby", "scene-headline");
-  verdictSection.append(sceneHeadline);
+  verdictSection.append(sceneHeadline, sceneDateline);
 
   /* --- the land: everything below the ridge line --------------------- */
   const land = document.createElement("div");
@@ -127,12 +132,38 @@ export function mountApp(root: HTMLElement): void {
   copyBlock.append(when, outlook);
   particulars.append(score, copyBlock);
 
+  // Rendering test hook: `?sky=overcast` or `?sky=<low>,<mid>,<high>` paints
+  // that cloud state on every morning. Honesty (R1, R3): a painted sky must
+  // never pass as a forecast, so the override always ships with this marker.
+  const skyOverride = skyOverrideFromSearch(location.search);
+  if (skyOverride) {
+    const note = document.createElement("p");
+    note.className = "sky-test-note";
+    const mark = document.createElement("mark");
+    mark.textContent = "Test sky";
+    note.append(
+      mark,
+      document.createTextNode(
+        " — the clouds above are painted from the ?sky URL parameter," +
+          " not from a forecast.",
+      ),
+    );
+    copyBlock.append(note);
+  }
+
   /* --- scene + panel + rails, wired together ------------------------- */
   const panel = createVerdictPanel({
     almanac,
     siteHost: siteJson.host,
     climatology: climatologyJson,
-    sceneTargets: { headline: sceneHeadline, scoreNum, meter, when, outlook },
+    sceneTargets: {
+      headline: sceneHeadline,
+      dateline: sceneDateline,
+      scoreNum,
+      meter,
+      when,
+      outlook,
+    },
     onPickDate: (date) => {
       scrubber.setDate(date);
       applyDate(date);
@@ -154,8 +185,9 @@ export function mountApp(root: HTMLElement): void {
     scene.setDate(date);
     panel.setDate(date);
     // The sky only ever shows weather the verdict actually holds for this
-    // morning; every other date keeps the painted sky (R1, R3, R4).
-    scene.setWeather(panel.getMorning(date)?.outlook ?? null);
+    // morning; every other date keeps the painted sky (R1, R3, R4). The one
+    // exception is the ?sky test override, which announces itself on-page.
+    scene.setWeather(skyOverride ?? panel.getMorning(date)?.outlook ?? null);
     const day = almanac.days.find((d) => d.date === date);
     lightRail.setContext({
       crossingUtc: day?.crossingUtc ?? null,
@@ -185,15 +217,7 @@ export function mountApp(root: HTMLElement): void {
       current,
     extraRail: lightRail.element,
     onDateChange: (date) => applyDate(date),
-    ambient: { onToggle: (paused) => scene.setAmbientPaused(paused) },
   });
-
-  // R8 (WCAG 2.2.2): the scene owns the reduced-motion query — it has to act
-  // on the preference whoever else is listening — and the toggle follows it.
-  // Nothing to pause while the sky is already still, so the control goes.
-  scene.onReducedMotionChange((reduced) =>
-    scrubber.setAmbientControlVisible(!reduced),
-  );
 
   // The page opens on the window's PEAK morning — the iconic frame, sun in
   // the V (THESIS). The Go-look verdict line directly below carries the

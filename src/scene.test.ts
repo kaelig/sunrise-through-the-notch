@@ -16,13 +16,13 @@
  * enough to saturate the stars and shallow enough to stay inside the painted
  * palette (R7, KTD8), a twinkle that never flattens the field's seeded depth,
  * and shooting stars that are scheduled — never a persistent rAF — and stop
- * dead under reduced motion, a hidden tab, or an ambient pause (R6, R8, R10).
+ * dead under reduced motion or a hidden tab (R6, R8, R10).
  *
  * U7 turns that field with the light (R12): the sky pivots on the north
  * celestial pole at the sidereal rate, which is positional state and not
- * ambient motion, so it follows the rail under reduced motion and through a
- * pause. The turn has to hold two guarantees at once — never bare a corner of
- * the sky, and never move a value of the 260 stars U4 seeded.
+ * ambient motion, so it follows the rail even under reduced motion. The turn
+ * has to hold two guarantees at once — never bare a corner of the sky, and
+ * never move a value of the 260 stars U4 seeded.
  */
 
 import { readFileSync } from "node:fs";
@@ -324,6 +324,47 @@ describe("overcast attenuation (R2, KTD9)", () => {
     scene.draw();
     expect(num("--bloom-op")).toBeGreaterThan(0);
     expect(num("--star-op")).toBeGreaterThanOrEqual(0);
+  });
+
+  it("swallows the ridge in murk under heavy cover (R1)", () => {
+    const scene = makeScene();
+    scene.draw();
+    const murk = scene.svg.querySelector(".ridge-murk")!;
+    // Clear sky: the veil is off and the range stands as drawn.
+    expect(Number(murk.getAttribute("opacity"))).toBe(0);
+
+    scene.setWeather(outlookOf(OVERCAST));
+    scene.draw();
+    // Solid low deck: the far range effectively does not exist. The veil
+    // covers the terrain shape and wears the sky's own horizon stop.
+    expect(Number(murk.getAttribute("opacity"))).toBeGreaterThan(0.95);
+    expect(murk.getAttribute("d")).toBe(
+      scene.svg.querySelector(".terrain")?.getAttribute("d"),
+    );
+
+    scene.setWeather(null);
+    scene.draw();
+    expect(Number(murk.getAttribute("opacity"))).toBe(0);
+  });
+
+  it("closes heavy decks into sheets and leaves scattered ones as puffs", () => {
+    const scene = makeScene();
+    scene.setWeather(outlookOf(OVERCAST));
+    const sheetOf = (id: string): number =>
+      Number(
+        cloudsRoot(scene)
+          .querySelector<HTMLElement>(`.cloud-band--${id}`)!
+          .style.getPropertyValue("--cb-sheet"),
+      );
+    expect(sheetOf("low")).toBe(1);
+    expect(sheetOf("mid")).toBe(0);
+
+    scene.setWeather(outlookOf(BROKEN));
+    // 40% low cover is scattered: puffs carry it, no sheet.
+    expect(sheetOf("low")).toBe(0);
+
+    scene.setWeather(null);
+    expect(sheetOf("low")).toBe(0);
   });
 });
 
@@ -660,7 +701,8 @@ describe("shooting stars (R6, R8, R10)", () => {
       expect(streaks(scene)).toBe(0);
       vi.advanceTimersByTime(14_000);
       expect(streaks(scene)).toBe(1);
-      // Paused animations never fire animationend; the node still goes.
+      // The sweep timer, not the animation's promise, is what clears the node
+      // — so a throttled or never-resolving animation cannot strand it.
       vi.advanceTimersByTime(4000);
       expect(streaks(scene)).toBe(0);
     } finally {
@@ -710,33 +752,6 @@ describe("shooting stars (R6, R8, R10)", () => {
     }
   });
 
-  it("stops for an ambient pause and starts again when it lifts (U5 hook)", () => {
-    vi.useFakeTimers();
-    vi.spyOn(Math, "random").mockReturnValue(0.5);
-    try {
-      const scene = lit(makeScene());
-      vi.advanceTimersByTime(14_000);
-      expect(streaks(scene)).toBe(1);
-
-      scene.setAmbientPaused(true);
-      expect(streaks(scene)).toBe(0);
-      // A pause HOLDS the drift and the breath where they stand; only the
-      // reduced-motion preference switches the animations off outright.
-      expect(cloudsRoot(scene).classList.contains("clouds--paused")).toBe(true);
-      expect(scene.svg.querySelector(".stars")!.classList.contains("stars--paused")).toBe(true);
-      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(false);
-      vi.advanceTimersByTime(300_000);
-      expect(streaks(scene)).toBe(0);
-
-      scene.setAmbientPaused(false);
-      expect(cloudsRoot(scene).classList.contains("clouds--paused")).toBe(false);
-      vi.advanceTimersByTime(14_000);
-      expect(streaks(scene)).toBe(1);
-    } finally {
-      vi.restoreAllMocks();
-      vi.useRealTimers();
-    }
-  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -747,7 +762,7 @@ describe("shooting stars (R6, R8, R10)", () => {
    is already open. The scene owns the media query, so its own behaviour —
    stillness, the streak scheduler, the frame ease, the entrance — reads the
    live state rather than a constant captured at construction, and anything
-   downstream (the pause control) subscribes. */
+   downstream subscribes. */
 
 describe("live reduced motion (R8)", () => {
   it("stops ambient motion the moment it turns on, with no reload", () => {
@@ -774,27 +789,23 @@ describe("live reduced motion (R8)", () => {
     }
   });
 
-  it("hands motion back to the pause toggle's own state when it turns off", () => {
+  it("hands the sky back its motion when the preference turns off", () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0.5);
     try {
       const motion = liveQuery(false);
-      const scene = sceneWith(motion.query);
+      const scene = lit(sceneWith(motion.query));
 
-      // The visitor paused the sky, THEN reduced motion arrived and left.
-      scene.setAmbientPaused(true);
       motion.set(true);
-      motion.set(false);
-      expect(scene.reducedMotion).toBe(false);
-      // Back to the toggle's kind of stillness, not the preference's.
-      expect(cloudsRoot(scene).classList.contains("clouds--paused")).toBe(true);
-      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(false);
+      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(true);
       vi.advanceTimersByTime(300_000);
       expect(streaks(scene)).toBe(0);
 
-      // Lifting the pause is what starts it again.
-      scene.setAmbientPaused(false);
-      expect(cloudsRoot(scene).classList.contains("clouds--paused")).toBe(false);
+      motion.set(false);
+      expect(scene.reducedMotion).toBe(false);
+      expect(cloudsRoot(scene).classList.contains("clouds--static")).toBe(false);
+      // The scheduler restarts on the spot: no reload, and no waiting for the
+      // next date change to put a streak back in the sky.
       vi.advanceTimersByTime(14_000);
       expect(streaks(scene)).toBe(1);
     } finally {
@@ -925,9 +936,8 @@ describe("sidereal rotation (R12)", () => {
     expect(scene.svg.querySelector(".stars")?.getAttribute("transform")).toBe(first);
   });
 
-  it("follows the rail under reduced motion and through a pause (R8, R12)", () => {
+  it("follows the rail under reduced motion (R8, R12)", () => {
     const scene = makeScene(true);
-    scene.setAmbientPaused(true);
     scene.setLightT(-50);
     scene.draw();
     const night = starTurn(scene).angle;

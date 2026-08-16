@@ -21,6 +21,8 @@ import {
   cloudBands,
   cloudCoverage,
   cloudPuffs,
+  ridgeObscuration,
+  sheetOpacity,
   starTransmittance,
   sunTransmittance,
   visiblePuffCount,
@@ -311,5 +313,55 @@ describe("cloudPuffs (KTD4)", () => {
     expect(visiblePuffCount(0.5, total)).toBe(Math.round(total / 2));
     expect(visiblePuffCount(-1, total)).toBe(0);
     expect(visiblePuffCount(2, total)).toBe(total);
+  });
+});
+
+describe("ridgeObscuration (R1: cover swallows the far ridge)", () => {
+  it("leaves a clear morning's ridge alone and erases an overcast one's", () => {
+    expect(ridgeObscuration(CLEAR)).toBe(0);
+    expect(ridgeObscuration(SOLID)).toBe(1);
+    // The real overcast preset: the range effectively does not exist.
+    expect(ridgeObscuration(sample(95, 70, 40))).toBeGreaterThan(0.95);
+  });
+
+  it("weights the low deck hardest — stratus sits in the sightline", () => {
+    const low = ridgeObscuration(sample(60, 0, 0));
+    const mid = ridgeObscuration(sample(0, 60, 0));
+    const high = ridgeObscuration(sample(0, 0, 60));
+    expect(low).toBeGreaterThan(mid);
+    expect(mid).toBeGreaterThan(high);
+    // A cirrus veil alone barely touches the ridge.
+    expect(high).toBeLessThan(0.1);
+  });
+
+  it("grows monotonically with every layer", () => {
+    for (const id of CLOUD_BAND_IDS) {
+      let previous = -1;
+      for (const percent of SWEEP) {
+        const value = ridgeObscuration(onLayer(id, percent));
+        expect(value).toBeGreaterThanOrEqual(previous);
+        previous = value;
+      }
+    }
+  });
+});
+
+describe("sheetOpacity (R1: heavy cover closes into a sheet)", () => {
+  it("keeps scattered cover as puffs and closes overcast edge to edge", () => {
+    expect(sheetOpacity(0)).toBe(0);
+    expect(sheetOpacity(0.55)).toBe(0);
+    expect(sheetOpacity(0.95)).toBe(1);
+    expect(sheetOpacity(1)).toBe(1);
+  });
+
+  it("ramps smoothly and monotonically between", () => {
+    let previous = -1;
+    for (let cover = 0; cover <= 1.001; cover += 0.05) {
+      const value = sheetOpacity(cover);
+      expect(value).toBeGreaterThanOrEqual(previous);
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThanOrEqual(1);
+      previous = value;
+    }
   });
 });

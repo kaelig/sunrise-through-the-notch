@@ -86,6 +86,9 @@ body {
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 1.55;
+  /* Every figure in the app lines up: scrubbing a rail or a date must never
+     make a readout shiver as the digits change width. */
+  font-variant-numeric: tabular-nums;
   overflow-x: hidden;
 }
 
@@ -207,8 +210,19 @@ a:hover {
   top: calc(var(--cb-top) * var(--ridge-y));
   height: calc(var(--cb-span) * var(--ridge-y));
   overflow: hidden;
+  /* Past scattered cover the deck closes into a continuous sheet: the tint
+     painted edge to edge at --cb-sheet strength, still under the band's own
+     capped opacity — a full sheet at the cap is exactly the worst case the
+     contrast guard composites, so this can never paint past it. */
+  background-color: color-mix(
+    in srgb,
+    var(--cb-tint) calc(var(--cb-sheet, 0) * 100%),
+    transparent
+  );
   /* KTD5: a coverage change cross-fades. Scrubbing dates must never strobe. */
-  transition: opacity var(--cloud-fade) linear;
+  transition:
+    opacity var(--cloud-fade) linear,
+    background-color var(--cloud-fade) linear;
   /* The slot bounds the ink so the contrast guard's one-band-at-a-time proof
      holds; the mask keeps that bound from reading as a cut edge. */
   mask-image: linear-gradient(
@@ -283,12 +297,7 @@ a:hover {
     animation: none;
   }
 }
-/* A pause is not the same as a preference: the visitor asked the sky to hold
-   still, so the drift stops where it stands and carries on from there. */
-.clouds--paused .cloud-drift {
-  animation-play-state: paused;
-}
-/* And with no live forecast there are no puffs on the band at all: nothing
+/* With no live forecast there are no puffs on the band at all: nothing
    to move, so nothing runs and nothing holds a compositor layer. */
 .clouds:not(.clouds--live) .cloud-drift {
   animation: none;
@@ -357,11 +366,6 @@ a:hover {
   .star-tw {
     animation: none;
   }
-}
-/* A pause holds the breath where it is; lifting it resumes mid-breath rather
-   than snapping the whole field back to the top of its cycle in unison. */
-.stars--paused .star-tw {
-  animation-play-state: paused;
 }
 .scene .sun-track {
   stroke: #e8d7c0;
@@ -446,6 +450,19 @@ main#app {
   line-height: 1.06;
   letter-spacing: -0.022em;
   text-wrap: balance;
+  color: var(--ink);
+}
+/* The morning under the sentence. Stays >= 24px: it sits over the upper sky,
+   where --ink only guarantees the large-text 3:1 (tests/contrast-tokens). */
+.scene-date {
+  margin: 0.55rem 0 0;
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 40, "opsz" 40;
+  font-weight: 400;
+  font-style: italic;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: 0.002em;
   color: var(--ink);
 }
 
@@ -533,6 +550,14 @@ main#app {
   font-size: 0.84rem;
   color: var(--ink-land);
 }
+/* The ?sky rendering-test marker: same register as the outlook line, with the
+   placeholder mark carrying the "not real data" signal (R1, R3). */
+.sky-test-note {
+  margin: 0.45rem 0 0;
+  max-width: 110ch;
+  font-size: 0.84rem;
+  color: var(--ink-land);
+}
 mark,
 .verdict-placeholder {
   background: color-mix(in oklab, var(--amber) 20%, transparent);
@@ -574,11 +599,15 @@ mark,
   color: var(--ink-land);
   min-width: 4.6rem;
 }
+/* One fixed width for BOTH readouts, sized just past the widest string either
+   can show — the light rail's "8:25 AM · 105 min before" (the almanac's
+   deepest floor is −105 min; dates peak at "Wed, May 30 2026"). With the
+   labels sharing one min-width too, the two 1fr tracks between them resolve
+   to exactly the same width, and neither readout resizes while scrubbing. */
 .rail-read {
   font-size: 0.8rem;
   color: var(--ink);
-  font-variant-numeric: tabular-nums;
-  min-width: 12ch;
+  width: 20ch;
   text-align: right;
 }
 .rail-track {
@@ -609,6 +638,25 @@ mark,
   inset-block: 0;
   background: color-mix(in oklab, var(--amber) 55%, transparent);
 }
+/* The light rail's line: same element geometry and 9px insets as the morning
+   rail's tick baseline above, so the two drawn lines are exactly the same
+   width. The native slider tracks stay transparent on BOTH rails; the amber
+   progress is the --p fraction the rail writes on its track. */
+.light-line {
+  position: absolute;
+  inset-inline: 9px;
+  top: 50%;
+  height: 1px;
+  background: color-mix(in oklab, var(--ink-land) 34%, transparent);
+  pointer-events: none;
+}
+.light-line > i {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: var(--p, 0%);
+  background: color-mix(in oklab, var(--amber) 60%, transparent);
+}
 
 input[type="range"] {
   position: relative;
@@ -624,13 +672,6 @@ input[type="range"]::-webkit-slider-runnable-track {
   height: 1px;
   background: transparent;
 }
-.rail--light input[type="range"]::-webkit-slider-runnable-track {
-  background: linear-gradient(
-    to right,
-    color-mix(in oklab, var(--amber) 60%, transparent) var(--p, 0%),
-    color-mix(in oklab, var(--ink-land) 34%, transparent) var(--p, 0%)
-  );
-}
 input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   -webkit-appearance: none;
@@ -644,17 +685,11 @@ input[type="range"]::-webkit-slider-thumb {
 }
 input[type="range"]::-moz-range-track {
   height: 1px;
-  background: color-mix(in oklab, var(--ink-land) 34%, transparent);
-}
-.rail--date input[type="range"]::-moz-range-track {
   background: transparent;
 }
 input[type="range"]::-moz-range-progress {
   height: 1px;
   background: transparent;
-}
-.rail--light input[type="range"]::-moz-range-progress {
-  background: color-mix(in oklab, var(--amber) 60%, transparent);
 }
 input[type="range"]::-moz-range-thumb {
   width: 15px;
@@ -703,7 +738,6 @@ input[type="date"] {
 button {
   min-width: 44px;
   cursor: pointer;
-  font-variant-numeric: tabular-nums;
 }
 button:hover,
 input[type="date"]:hover {
@@ -711,21 +745,11 @@ input[type="date"]:hover {
 }
 input[type="date"] {
   min-width: 44px;
-  font-variant-numeric: tabular-nums;
 }
 /* color-scheme: dark already renders the glyph light; tint it amber. */
 input[type="date"]::-webkit-calendar-picker-indicator {
   filter: sepia(0.55) saturate(2.4) hue-rotate(-10deg);
   cursor: pointer;
-}
-/* R8, WCAG 2.2.2: the sky's pause toggle is the shared button. Pressed, it
-   carries the same 9% amber wash the currently scrubbed morning does — the
-   selection colour, spent on the control the hand is on. */
-.scrub-pause[aria-pressed="true"] {
-  background: color-mix(in oklab, var(--amber) 9%, transparent);
-}
-.scrub-pause[aria-pressed="true"]:hover {
-  background: color-mix(in oklab, var(--amber) 16%, transparent);
 }
 
 /* ------------------------------------------------------------------ */
@@ -831,7 +855,6 @@ button.m-btn:hover {
 .m-time {
   display: block;
   font-size: 0.82rem;
-  font-variant-numeric: tabular-nums;
   color: var(--ink-land);
 }
 .m-foot {
@@ -883,6 +906,69 @@ button.m-btn:hover {
   font-weight: 600;
 }
 
+/* The field of past mornings (R5): one dot per historical window morning,
+   one row per year, chronological. Decorative (aria-hidden) — the copy
+   sentence beside it carries the figures — so it uses the meter's amber ramp
+   and never has to clear a contrast bar: clear mornings glow, "maybe"
+   mornings ember, clouded ones sit back as faint ash.
+
+   The field folds away behind a native disclosure, closed by default: ten
+   rows of dots pushed the morning and light rails down a full field's worth,
+   and the rails are the instrument. The summary keeps the tested land-copy
+   ink (--ink-land on --land-bg); the native marker plus the underline say
+   "this opens", not the color. */
+.clim-disclosure {
+  margin-top: 0.45rem;
+}
+.clim-summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: 0.79rem;
+  color: var(--ink-land);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--ink-land) 45%, transparent);
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+}
+.clim-summary:hover {
+  color: var(--ink);
+  text-decoration-color: var(--ink);
+}
+.clim-disclosure[open] > .clim-summary {
+  color: var(--ink);
+}
+.clim-field {
+  display: grid;
+  gap: 3px;
+  margin-top: 0.55rem;
+  width: fit-content;
+}
+.clim-year {
+  display: flex;
+  gap: 3px;
+}
+.clim-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  /* A morning with no usable archive data: an empty socket, not a claim. */
+  background: color-mix(in oklab, var(--ink-land) 12%, transparent);
+}
+.clim-dot--c {
+  background: var(--bloom-core);
+}
+.clim-dot--m {
+  background: color-mix(in oklab, var(--amber) 38%, transparent);
+}
+.clim-dot--p {
+  background: color-mix(in oklab, var(--ink-land) 26%, transparent);
+}
+/* Inside a grid cell the field never renders (compact form), but if a future
+   caller drops the full form somewhere tight, the dots wrap before the cell. */
+.m-btn .clim-field {
+  display: none;
+}
+
 /* The colophon: feed, caveat, honest scale. */
 .colophon {
   display: grid;
@@ -899,7 +985,6 @@ button.m-btn:hover {
   max-width: 72ch;
 }
 .verdict-feed-link {
-  font-variant-numeric: tabular-nums;
   word-break: break-word;
 }
 

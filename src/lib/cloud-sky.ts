@@ -201,6 +201,40 @@ export function starTransmittance(sample: CloudSample): number {
   return clamp01(transmittance(sample, STAR_EXTINCTION));
 }
 
+/**
+ * How much of a full layer hides the RIDGE. The crest is 45 km out: low
+ * stratus sits in the sightline and erases it, a mid deck grays it down, and
+ * cirrus overhead barely touches it. Distinct from SUN_EXTINCTION on
+ * purpose — a thin mid veil that still lets a glow through has already cost
+ * you the far ridge.
+ */
+const RIDGE_EXTINCTION: Readonly<Record<CloudBandId, number>> = {
+  low: 1,
+  mid: 0.55,
+  high: 0.1,
+};
+
+/**
+ * How gone the ridge is, 0..1: the murk veil's opacity. 0 under a clear sky;
+ * ~0.97 under solid overcast, where the range reads as not existing at all —
+ * which is what a covered morning here actually looks like.
+ */
+export function ridgeObscuration(sample: CloudSample): number {
+  return clamp01(1 - transmittance(sample, RIDGE_EXTINCTION));
+}
+
+/**
+ * Past scattered cover a deck stops being separate masses and closes into a
+ * continuous sheet: the band paints its tint edge to edge, scaled by this
+ * fraction, under the same per-band alpha cap the puffs answer to. 0 through
+ * 55% cover (puffs alone carry it), easing to 1 at 95% — a full sheet at the
+ * cap is exactly the worst case the contrast guard already composites.
+ */
+export function sheetOpacity(cover: number): number {
+  const t = clamp01((cover - 0.55) / 0.4);
+  return t * t * (3 - 2 * t);
+}
+
 /** One soft-edged mass. Coordinates are normalised; the scene sets the scale. */
 export interface CloudPuff {
   /** Centre across the viewport, 0..1. */
